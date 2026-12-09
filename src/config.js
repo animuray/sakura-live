@@ -15,6 +15,7 @@ export const env = {
   ytdlpCookies: process.env.YTDLP_COOKIES?.trim() || '',
   ytdlpArgs: (process.env.YTDLP_ARGS || '').split(/\s+/).filter(Boolean),
   mediaCacheMb: Number(process.env.MEDIA_CACHE_MB) || 2000,
+  henrikApiUrl: (process.env.HENRIK_API_URL || 'https://api.henrikdev.xyz').replace(/\/+$/, ''),
 };
 env.redirectUri = `${env.publicUrl}/auth/callback`;
 env.isAllowed = (login) => env.allowedChannels.includes(String(login).toLowerCase());

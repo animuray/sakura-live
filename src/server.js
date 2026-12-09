@@ -161,6 +161,12 @@ const actions = {
   },
   'requests-open': (ch, b) => ch.setRequestsOpen(Boolean(b.open)),
   reconnect: (ch) => ch.start(),
+  'valorant-settings': (ch, b) => ch.valorant.updateConfig(b),
+  'valorant-check': async (ch) => {
+    await ch.valorant.poll();
+    return ch.valorant.status;
+  },
+  'valorant-reset': (ch) => ch.valorant.resetSession(),
   'player-key': (ch) => {
     ch.regeneratePlayerKey();
     dropPlayers(ch);
@@ -204,7 +210,8 @@ async function handleGet(req, res, url) {
   if (p === '/guide') return sendPage(res, 'guide.html');
   // Сайт только для своих — поисковикам тут делать нечего
   if (p === '/robots.txt') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('User-agent: *\nDisallow: /\n');
-  if (/^\/(guide|icons)\/[\w-]+\.png$/.test(p)) return sendStatic(res, p, 'image/png');
+  if (/^\/(guide|icons|ranks)\/[\w-]+\.png$/.test(p)) return sendStatic(res, p, 'image/png');
+  if (/^\/fonts\/[\w-]+\.woff2$/.test(p)) return sendStatic(res, p, 'font/woff2');
   if (p === '/favicon.ico') return sendStatic(res, '/icons/favicon-32.png', 'image/png');
   if (p === '/manifest.webmanifest') return sendStatic(res, p, 'application/manifest+json');
   if (p === '/sw.js') return sendStatic(res, p, 'text/javascript; charset=utf-8');
@@ -220,6 +227,18 @@ async function handleGet(req, res, url) {
   if (m) {
     if (!playerChannel(m[1])) return sendMessagePage(res, 404, 'Ссылка на плеер устарела. Скопируйте новую в панели управления.');
     return sendPage(res, 'player.html');
+  }
+  m = p.match(/^\/overlay\/valorant\/([\da-f]{32})$/);
+  if (m) {
+    if (!playerChannel(m[1])) return sendMessagePage(res, 404, 'Ссылка на оверлей устарела. Скопируйте новую в панели управления.');
+    return sendPage(res, 'valorant.html');
+  }
+  m = p.match(/^\/api\/overlay\/([\da-f]{32})\/valorant$/);
+  if (m) {
+    const channel = playerChannel(m[1]);
+    if (!channel) return json(res, 404, { error: 'Ссылка на оверлей устарела' });
+    res.setHeader('Cache-Control', 'no-store');
+    return json(res, 200, channel.valorant.overlay());
   }
   m = p.match(/^\/api\/player\/([\da-f]{32})\/events$/);
   if (m) {

@@ -8,9 +8,11 @@ import { RequestProcessor } from './requests.js';
 import { load, save } from './store.js';
 import { TwitchApi } from './twitch/api.js';
 import { EventSubClient } from './twitch/eventsub.js';
+import { ValorantTracker } from './valorant.js';
 
 const REDEMPTION_ADD = 'channel.channel_points_custom_reward_redemption.add';
 const REDEMPTION_UPDATE = 'channel.channel_points_custom_reward_redemption.update';
+const STREAM_ONLINE = 'stream.online';
 const PREFETCH_AHEAD = 2;
 
 const newPlayerKey = () => crypto.randomBytes(16).toString('hex');
@@ -42,6 +44,7 @@ export class Channel extends EventEmitter {
     this.queue = new Queue(`${this.base}/queue`, () => this.settings);
     this.api = new TwitchApi(this);
     this.requests = new RequestProcessor(this);
+    this.valorant = new ValorantTracker(this);
     this.eventsub = new EventSubClient((sessionId) => this.#subscribe(sessionId));
 
     this.log.on('entry', () => this.emit('change'));
@@ -92,6 +95,8 @@ export class Channel extends EventEmitter {
       monitors: this.monitorCount,
       log: this.log.entries,
       playerUrl: `${env.publicUrl}/player/${this.playerKey}`,
+      valorant: this.valorant.snapshot(),
+      valorantUrl: `${env.publicUrl}/overlay/valorant/${this.playerKey}`,
     };
   }
 
@@ -167,6 +172,7 @@ export class Channel extends EventEmitter {
 
   disconnect() {
     this.eventsub.stop();
+    this.valorant.stop();
     this.profile.tokens = null;
     this.#saveProfile();
     this.#setStatus({ reward: null, error: null });
@@ -197,7 +203,11 @@ export class Channel extends EventEmitter {
     });
     this.eventsub.on('revoked', (sub) => this.log.warn(`Twitch отозвал подписку ${sub.type}: ${sub.status}`));
     this.eventsub.on('notification', (type, event) => {
-      if (event.reward.id !== this.status.reward?.id) return;
+      if (type === STREAM_ONLINE) {
+        if (this.valorant.config.enabled) this.valorant.resetSession('Стрим начался — новая сессия Valorant');
+        return;
+      }
+      if (event.reward?.id !== this.status.reward?.id) return;
       if (type === REDEMPTION_ADD) this.requests.handle(event);
       // Модератор вернул баллы или отметил заказ в очереди наград Twitch — убираем трек
       if (type === REDEMPTION_UPDATE && event.status !== 'UNFULFILLED') this.queue.removeByRedemption(event.id);
@@ -208,6 +218,8 @@ export class Channel extends EventEmitter {
     const condition = { broadcaster_user_id: this.id };
     await this.api.subscribe(REDEMPTION_ADD, condition, sessionId);
     await this.api.subscribe(REDEMPTION_UPDATE, condition, sessionId);
+    // Начало стрима — новая сессия для счётчика Valorant (разрешений не требует)
+    await this.api.subscribe(STREAM_ONLINE, condition, sessionId);
   }
 
   // Twitch разрешает менять статус заказов только у наград, созданных этим же приложением,
@@ -249,7 +261,8 @@ export class Channel extends EventEmitter {
   }
 
   start() {
-    this.#starting ??= this.#run().finally(() => { this.#starting = null; });
+    this.valorant.start();
+    this.#starting ??=this.#run().finally(() => { this.#starting = null; });
     return this.#starting;
   }
 

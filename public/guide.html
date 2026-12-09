@@ -108,6 +108,7 @@
     <a href="#check">5. Проверка</a>
     <a href="#panel">6. Настройки панели</a>
     <a href="#points">7. Что с баллами</a>
+    <a href="#valorant">8. Ранг Valorant</a>
     <a href="#faq">Частые проблемы</a>
   </nav>
 
@@ -324,6 +325,25 @@
     </table>
     </div>
     <p>Если сервер ненадолго был недоступен, заказы за это время обработаются, как только он заработает.</p>
+
+    <h2 id="valorant"><span class="n">8</span> Ранг Valorant на стриме</h2>
+    <p>Отдельный оверлей: текущий ранг с иконкой и RR, сколько RR набрано или потеряно за стрим и сколько побед и поражений.</p>
+    <ol class="steps">
+      <li>Получите бесплатный ключ HenrikDev API: зайдите на их Discord-сервер
+        (<a href="https://discord.gg/X3GaVkX2YN" target="_blank" rel="noopener">discord.gg/X3GaVkX2YN</a>), затем на
+        <a href="https://api.henrikdev.xyz/dashboard/" target="_blank" rel="noopener">api.henrikdev.xyz/dashboard</a> войдите через Discord и создайте ключ <b>Basic</b>.</li>
+      <li>В панели, вкладка <span class="ui">«Valorant»</span>: вставьте ключ, свой Riot ID (например, <code>addiction#0410</code>), выберите регион
+        (<code>eu</code> — Европа и СНГ) и нажмите <span class="ui">«Сохранить»</span>, затем <span class="ui">«Проверить»</span>.
+        Должно появиться «HenrikDev: … найден, регион eu, Diamond 3».</li>
+      <li>Включите <span class="ui">«Ранг Valorant на стриме»</span>.</li>
+      <li>Скопируйте ссылку из блока <span class="ui">«Оверлей в OBS»</span> и добавьте в OBS источник <span class="ui">«Браузер»</span> размером 640 × 90.</li>
+    </ol>
+    <ul class="list">
+      <li><b>Сессия начинается сама</b>, когда вы запускаете стрим на Twitch: счёт RR и W/L обнуляется. Начать заново вручную — кнопка <span class="ui">«Начать новую сессию»</span>.</li>
+      <li>Учитываются рейтинговые матчи. Победа — матч, за который RR прибавились, поражение — за который убавились.</li>
+      <li>Данные обновляются раз в минуту, поэтому новый матч появляется на оверлее в течение минуты после его окончания.</li>
+      <li>Ключ хранится на сервере и обратно в панель не показывается — видны только последние 4 символа.</li>
+    </ul>
 
     <h2 id="faq">Частые проблемы</h2>
     <details>

@@ -102,7 +102,7 @@
   .btn.round { width: 48px; height: 48px; border-radius: 50%; padding: 0; }
   .btn.round svg { width: 22px; height: 22px; }
 
-  input[type=text], input[type=number] {
+  input[type=text], input[type=number], input[type=password] {
     font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm); padding: 9px 12px; width: 100%; min-width: 0;
   }
@@ -223,6 +223,16 @@
   .test-reply.bad { border-left-color: var(--warn); }
   .test-reply small { display: block; color: var(--muted); margin-bottom: 2px; }
   .test-reply[hidden] { display: none; }
+  select {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm); padding: 9px 12px; width: 100%; min-width: 0;
+  }
+  select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .val-current { font-weight: 600; margin-bottom: 12px; }
+  .val-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+  .val-preview { border-radius: var(--radius-sm); overflow: hidden;
+    background: repeating-conic-gradient(#1b1b20 0% 25%, #23232a 0% 50%) 0 0 / 16px 16px; }
+  .val-preview iframe { display: block; width: 100%; height: 90px; border: 0; }
   .step-num svg { width: 16px; height: 16px; fill: currentColor; }
   .installed { margin: 0; color: var(--ok); font-weight: 600; }
   .installed[hidden], #app-howto[hidden], .btn[hidden] { display: none; }
@@ -260,6 +270,7 @@
     <nav class="tabs" aria-label="Разделы">
       <a href="#live" data-tab="live">Эфир</a>
       <a href="#settings" data-tab="settings">Настройки</a>
+      <a href="#valorant" data-tab="valorant">Valorant</a>
       <a href="#connect" data-tab="connect">Подключение</a>
     </nav>
     <div class="account" id="account"></div>
@@ -393,6 +404,69 @@
     </div>
   </section>
 
+  <!-- ===================== Valorant ===================== -->
+  <section class="tab" id="tab-valorant" hidden>
+    <div class="settings-grid">
+      <form class="card" id="val-form">
+        <div class="toggle-row">
+          <div><b>Ранг Valorant на стриме</b><span>Оверлей с рангом, RR и счётом за стрим</span></div>
+          <label class="switch"><input type="checkbox" id="val-enabled" aria-label="Показывать ранг на стриме"><span class="track"></span></label>
+        </div>
+        <div class="fields" style="margin-top: 16px">
+          <div class="field">
+            <label for="val-key">Ключ HenrikDev API</label>
+            <input type="password" id="val-key" autocomplete="off" spellcheck="false">
+            <div class="help">Бесплатный: зайдите на Discord-сервер HenrikDev (<a href="https://discord.gg/X3GaVkX2YN" target="_blank" rel="noopener">discord.gg/X3GaVkX2YN</a>),
+              затем <a href="https://api.henrikdev.xyz/dashboard/" target="_blank" rel="noopener">api.henrikdev.xyz/dashboard</a> → ключ Basic.</div>
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="val-riot">Riot ID</label>
+              <input type="text" id="val-riot" placeholder="addiction#0410" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="val-region">Регион</label>
+              <select id="val-region">
+                <option value="eu">eu — Европа и СНГ</option>
+                <option value="na">na — Америка</option>
+                <option value="ap">ap — Азия</option>
+                <option value="kr">kr — Корея</option>
+                <option value="latam">latam — Латинская Америка</option>
+                <option value="br">br — Бразилия</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap">
+          <button class="btn primary">Сохранить</button>
+          <button class="btn" type="button" id="val-check">Проверить</button>
+        </div>
+        <div class="test-reply" id="val-status" hidden></div>
+      </form>
+
+      <div class="side">
+        <div class="card">
+          <div class="card-head"><h2>Сессия</h2><span class="hint" id="val-since"></span></div>
+          <div class="val-current" id="val-current"></div>
+          <div class="stats val-stats">
+            <div class="stat"><b id="val-rr">0</b><span>RR за стрим</span></div>
+            <div class="stat"><b id="val-wins" style="color: var(--ok)">0</b><span>побед</span></div>
+            <div class="stat"><b id="val-losses" style="color: #ff7b7b">0</b><span>поражений</span></div>
+          </div>
+          <p class="muted" style="margin: 14px 0 12px; font-size: 13px">Новая сессия начинается сама, когда вы запускаете стрим на Twitch.</p>
+          <button class="btn" id="val-reset" type="button">Начать новую сессию</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Оверлей в OBS</h2><span class="chip">источник 640 × 90</span></div>
+          <div class="val-preview"><iframe id="val-preview" title="Предпросмотр оверлея"></iframe></div>
+          <div class="copy" style="margin-top: 12px"><input type="text" id="url-valorant" readonly aria-label="Ссылка на оверлей"><button class="btn" data-copy="url-valorant" type="button"><svg class="i"><use href="#i-copy"/></svg>Копировать</button></div>
+          <p class="muted" style="margin: 10px 0 0; font-size: 13px">Источник «Браузер» с этой ссылкой. Ссылка секретная, как и ссылка на плеер.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ===================== Подключение ===================== -->
   <section class="tab" id="tab-connect" hidden>
     <div class="steps">
@@ -509,7 +583,7 @@
   let settingsFilled = false;
 
   // ---------- вкладки ----------
-  const TABS = ['live', 'settings', 'connect'];
+  const TABS = ['live', 'settings', 'valorant', 'connect'];
   function showTab() {
     const name = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'live';
     for (const tab of TABS) $(`tab-${tab}`).hidden = tab !== name;
@@ -701,6 +775,7 @@
     }
     $('monitor-hint').hidden = state.monitors > 0;
     $('url-monitor').value = state.playerUrl + '?monitor=1';
+    renderValorant();
     $('url-audio').value = state.playerUrl;
     $('url-video').value = state.playerUrl + '?video=1';
     if (!settingsFilled) fillSettings();
@@ -806,6 +881,66 @@
       }
     };
   });
+
+  // ---------- Valorant ----------
+  let valorantFilled = false;
+
+  function fillValorant() {
+    const v = state.valorant;
+    $('val-enabled').checked = v.enabled;
+    $('val-riot').value = v.riotId;
+    $('val-region').value = v.region;
+    $('val-key').value = '';
+    $('val-key').placeholder = v.keySet ? `сохранён (${v.keyHint}) — вставьте новый, чтобы заменить` : 'вставьте ключ';
+    valorantFilled = true;
+  }
+
+  function renderValorant() {
+    const v = state.valorant;
+    if (!valorantFilled) fillValorant();
+    $('val-status').hidden = !v.status.text;
+    $('val-status').className = 'test-reply' + (v.status.ok === false ? ' bad' : '');
+    $('val-status').textContent = v.status.text;
+    $('val-current').textContent = v.current ? `Сейчас: ${v.current.rank ?? 'без ранга'} · ${v.current.rr} RR` : 'Ранг появится после проверки';
+    const { rr, wins, losses, start } = v.session;
+    $('val-rr').textContent = (rr > 0 ? '+' : rr < 0 ? '−' : '') + Math.abs(rr);
+    $('val-rr').style.color = rr > 0 ? 'var(--ok)' : rr < 0 ? '#ff7b7b' : '';
+    $('val-wins').textContent = wins;
+    $('val-losses').textContent = losses;
+    $('val-since').textContent = start
+      ? 'с ' + new Date(start).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+      : 'не начата';
+    $('url-valorant').value = state.valorantUrl;
+    if ($('val-preview').getAttribute('src') !== state.valorantUrl) $('val-preview').src = state.valorantUrl;
+  }
+
+  $('val-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { riotId: $('val-riot').value, region: $('val-region').value };
+    if ($('val-key').value.trim()) body.apiKey = $('val-key').value.trim();
+    await call('valorant-settings', body);
+    valorantFilled = false;
+    toast('Сохранено');
+  };
+
+  $('val-enabled').onchange = (e) => {
+    call('valorant-settings', { enabled: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; });
+  };
+
+  $('val-check').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const status = await call('valorant-check');
+      toast(status.ok ? 'Профиль найден' : status.text, !status.ok);
+    } finally {
+      e.target.disabled = false;
+    }
+  };
+
+  $('val-reset').onclick = async () => {
+    const ok = await confirmModal('Начать новую сессию? Счёт RR и побед/поражений за стрим обнулится.', 'Начать');
+    if (ok) call('valorant-reset');
+  };
 
   // ---------- установка на телефон ----------
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
