@@ -51,7 +51,7 @@
 ### 2. Установка
 
 ```bash
-sudo git clone https://github.com/<ваш-аккаунт>/<репозиторий>.git /opt/twitch-music
+sudo git clone https://github.com/animuray/sakura-live.git /opt/twitch-music
 sudo bash /opt/twitch-music/deploy/install.sh music.example.com
 ```
 
