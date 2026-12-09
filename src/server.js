@@ -33,9 +33,10 @@ function pushState(channel) {
 
 channels.events.on('created', (channel) => {
   channel.on('change', () => pushState(channel));
+  // Позицию трека получают панель и плеер для наушников — он подстраивается под плеер стрима
   channel.on('progress', (progress) => {
     for (const c of clients) {
-      if (c.channelId === channel.id && c.role === 'dashboard') send(c, { type: 'progress', ...progress });
+      if (c.channelId === channel.id && (c.role === 'dashboard' || c.kind === 'monitor')) send(c, { type: 'progress', ...progress });
     }
   });
 });
@@ -152,7 +153,7 @@ const actions = {
   move: (ch, b) => ch.queue.move(b.id, Math.sign(Number(b.delta))),
   add: (ch, b) => ch.requests.addManual(b.input),
   'test-request': (ch, b) => ch.requests.test(b),
-  volume: (ch, b) => ch.updateSettings({ volume: b.value }),
+  volume: (ch, b) => ch.updateSettings({ monitorVolume: b.value }),
   settings: async (ch, b) => {
     const rewardChanged = REWARD_FIELDS.some((key) => key in b && String(b[key]).trim() !== String(ch.settings[key]));
     ch.updateSettings(b);
@@ -224,7 +225,8 @@ async function handleGet(req, res, url) {
   if (m) {
     const channel = playerChannel(m[1]);
     if (!channel) return json(res, 404, { error: 'Ссылка на плеер устарела' });
-    return openStream(req, res, channel, 'player', url.searchParams.get('kind') === 'video' ? 'video' : 'audio');
+    const kind = url.searchParams.get('kind');
+    return openStream(req, res, channel, 'player', ['video', 'monitor'].includes(kind) ? kind : 'audio');
   }
   m = p.match(/^\/media\/([\da-f]{32})\/([\w-]{11})\/(audio|video)$/);
   if (m) {

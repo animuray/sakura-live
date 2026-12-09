@@ -32,7 +32,8 @@ export const DEFAULT_SETTINGS = {
   perUserLimit: 2,
   refundOnSkip: false,
   chatReplies: true,
-  volume: 50,
+  // Громкость плеера для наушников. Громкость на стриме задаётся ползунком источника в OBS
+  monitorVolume: 50,
 };
 
 const LIMITS = {
@@ -40,7 +41,7 @@ const LIMITS = {
   maxDurationSec: [0, 24 * 3600],
   maxQueue: [1, 500],
   perUserLimit: [0, 100],
-  volume: [0, 100],
+  monitorVolume: [0, 100],
 };
 
 // Возвращает новые настройки: известные ключи, числа в допустимых пределах

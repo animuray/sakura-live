@@ -146,7 +146,11 @@
   .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .controls { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
   .volume { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); }
-  .volume span { width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+  .volume #volume-value { width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+  .vol-label { font-size: 13px; }
+  .monitor-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); text-align: right; }
+  .monitor-hint[hidden] { display: none; }
+  @media (max-width: 700px) { .monitor-hint { text-align: left; } }
   @media (max-width: 700px) {
     .now { grid-template-columns: minmax(0, 1fr); }
     .volume { margin-left: 0; width: 100%; }
@@ -240,6 +244,7 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
   <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 6.2v11.6a1 1 0 0 0 1.55.83L15 13v5h2.5V6H15v5L6.55 5.37A1 1 0 0 0 5 6.2z"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H5v-1a7 7 0 0 1 14 0v1h-2a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z"/></symbol>
   <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></symbol>
@@ -277,8 +282,13 @@
         <div class="controls">
           <button class="btn round primary" id="pause" aria-label="Пауза"><svg class="i"><use href="#i-pause"/></svg></button>
           <button class="btn" id="skip"><svg class="i"><use href="#i-skip"/></svg>Пропустить</button>
-          <label class="volume"><svg class="i"><use href="#i-volume"/></svg><input type="range" id="volume" min="0" max="100" aria-label="Громкость"><span id="volume-value"></span></label>
+          <label class="volume" title="Громкость в ваших наушниках. Громкость на стриме — ползунок источника в OBS">
+            <svg class="i"><use href="#i-headphones"/></svg><span class="vol-label">В наушниках</span>
+            <input type="range" id="volume" min="0" max="100" aria-label="Громкость в наушниках"><span id="volume-value"></span>
+          </label>
         </div>
+        <p class="monitor-hint" id="monitor-hint" hidden>Плеер для наушников не подключён, ползунок пока ни на что не влияет —
+          <a href="#connect">как подключить</a>.</p>
       </div>
     </div>
 
@@ -419,6 +429,24 @@
           <li>Настройки → Вывод (расширенный режим) → Трансляция: включите <b>«Дорожка VOD на Twitch»</b> → 2.</li>
         </ol>
         <p style="margin:16px 0 0"><a class="btn" href="/guide" target="_blank">Подробная инструкция с картинками</a></p>
+      </div>
+
+      <div class="card">
+        <div class="step-head">
+          <span class="step-num"><svg class="i"><use href="#i-headphones"/></svg></span>
+          <div><h2>Звук в наушниках — отдельно от стрима</h2>
+            <p>Громкость на стриме задаёт ползунок плеера в OBS, а громкость в ваших наушниках — ползунок «В наушниках» на этом сайте.
+              Для этого нужен второй источник — плеер для наушников.</p></div>
+        </div>
+        <div class="mode">
+          <div class="mode-head"><b>Звук для наушников</b><span class="chip">отдельный источник, в стрим не идёт</span></div>
+          <div class="copy"><input type="text" id="url-monitor" readonly aria-label="Ссылка: звук для наушников"><button class="btn" data-copy="url-monitor" type="button"><svg class="i"><use href="#i-copy"/></svg>Копировать</button></div>
+        </div>
+        <ol class="checklist" style="margin-top:16px">
+          <li>Источники → <b>+</b> → <b>Браузер</b> с этой ссылкой, назовите «Музыка — наушники». Включите <b>«Управление аудио через OBS»</b>.</li>
+          <li>Правка → <b>Расширенные свойства звука</b>, строка «Музыка — наушники»: <b>мониторинг включить, все дорожки снять</b> — так её слышите только вы.</li>
+          <li>У основного плеера <b>мониторинг выключить</b>, иначе будете слышать музыку дважды.</li>
+        </ol>
       </div>
 
       <div class="card">
@@ -668,9 +696,11 @@
     renderRequests();
     renderLog();
     if (document.activeElement !== $('volume')) {
-      $('volume').value = state.settings.volume;
-      $('volume-value').textContent = state.settings.volume;
+      $('volume').value = state.settings.monitorVolume;
+      $('volume-value').textContent = state.settings.monitorVolume;
     }
+    $('monitor-hint').hidden = state.monitors > 0;
+    $('url-monitor').value = state.playerUrl + '?monitor=1';
     $('url-audio').value = state.playerUrl;
     $('url-video').value = state.playerUrl + '?video=1';
     if (!settingsFilled) fillSettings();

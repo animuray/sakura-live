@@ -53,8 +53,11 @@
 
 <script>
   const params = new URLSearchParams(location.search);
-  const showWidget = params.get('widget') !== '0';
-  const kind = params.get('video') === '1' ? 'video' : 'audio';
+  // ?monitor=1 — плеер для наушников: только звук, без плашки, громкость задаётся на сайте.
+  // Он ведомый: не сообщает серверу о конце трека и подстраивается под позицию плеера стрима.
+  const monitor = params.get('monitor') === '1';
+  const showWidget = !monitor && params.get('widget') !== '0';
+  const kind = !monitor && params.get('video') === '1' ? 'video' : 'audio';
   const key = location.pathname.split('/')[2];
   const $ = (id) => document.getElementById(id);
   const media = $('media');
@@ -65,6 +68,7 @@
   let loading = false;
 
   function post(action, body) {
+    if (monitor) return Promise.resolve();
     return fetch(`/api/player/${key}/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -86,7 +90,8 @@
     render();
     if (!state) return;
     const { current, paused, position } = state.queue;
-    media.volume = state.settings.volume / 100;
+    // Плеер стрима всегда на полную — громкость на стриме задаётся ползунком OBS
+    media.volume = monitor ? state.settings.monitorVolume / 100 : 1;
 
     if (!current) {
       if (loadedId) {
@@ -142,13 +147,16 @@
     post('progress', { trackId: loadedId, position, duration: Number.isFinite(duration) ? duration : 0 });
   }, 1000);
 
-  const source = new EventSource(`/api/player/${key}/events?kind=${kind}`);
+  const source = new EventSource(`/api/player/${key}/events?kind=${monitor ? 'monitor' : kind}`);
   source.onopen = () => { loadedId = null; }; // после переподключения заново синхронизируемся с сервером
   source.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') {
       state = msg.state;
       apply();
+    } else if (msg.type === 'progress' && monitor && msg.trackId === loadedId && !media.paused) {
+      // Разошлись больше чем на полторы секунды — догоняем плеер стрима
+      if (Math.abs(media.currentTime - msg.position) > 1.5) media.currentTime = msg.position;
     }
   };
 </script>

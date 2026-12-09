@@ -20,7 +20,8 @@ const pickReward = (r) => ({ id: r.id, title: r.title, cost: r.cost, paused: r.i
 // Событие 'change' — изменилось то, что видно в панели; 'progress' — позиция трека.
 export class Channel extends EventEmitter {
   #starting = null;
-  #players = { audio: 0, video: 0 };
+  // audio и video — плееры для стрима, monitor — плеер для наушников (в стрим не идёт)
+  #players = { audio: 0, video: 0, monitor: 0 };
   #prefetching = new Set();
 
   constructor(id) {
@@ -30,8 +31,11 @@ export class Channel extends EventEmitter {
     this.profile = load(`${this.base}/profile`, {});
     this.profile.playerKey ??= newPlayerKey();
     this.#saveProfile();
-    this.settings = { ...DEFAULT_SETTINGS, ...load(`${this.base}/settings`, {}) };
+    const saved = load(`${this.base}/settings`, {});
+    this.settings = { ...DEFAULT_SETTINGS, ...saved };
     if (LEGACY_PROMPTS.includes(this.settings.rewardPrompt)) this.settings.rewardPrompt = DEFAULT_SETTINGS.rewardPrompt;
+    // Раньше была одна громкость на всё — берём её как стартовую для наушников
+    if (saved.monitorVolume === undefined && saved.volume !== undefined) this.settings.monitorVolume = saved.volume;
     this.status = { eventsub: 'stopped', reward: null, error: null };
 
     this.log = new ChannelLog(() => this.login);
@@ -65,6 +69,10 @@ export class Channel extends EventEmitter {
     return this.#players.audio + this.#players.video;
   }
 
+  get monitorCount() {
+    return this.#players.monitor;
+  }
+
   #saveProfile() {
     save(`${this.base}/profile`, this.profile);
   }
@@ -81,14 +89,15 @@ export class Channel extends EventEmitter {
       settings: this.settings,
       twitch: { ...this.status, connected: Boolean(this.tokens) },
       players: this.playerCount,
+      monitors: this.monitorCount,
       log: this.log.entries,
       playerUrl: `${env.publicUrl}/player/${this.playerKey}`,
     };
   }
 
-  // Ссылка на плеер видна в OBS, поэтому плееру отдаём только очередь и громкость
+  // Ссылка на плеер видна в OBS, поэтому плееру отдаём только очередь и громкость наушников
   playerSnapshot() {
-    return { queue: this.queue.snapshot(), settings: { volume: this.settings.volume } };
+    return { queue: this.queue.snapshot(), settings: { monitorVolume: this.settings.monitorVolume } };
   }
 
   updateSettings(patch) {
@@ -107,20 +116,20 @@ export class Channel extends EventEmitter {
 
   playerConnected(kind) {
     this.#players[kind]++;
-    this.log.info(kind === 'video' ? 'Плеер (видео) подключился' : 'Плеер подключился');
+    this.log.info({ video: 'Плеер (видео) подключился', monitor: 'Плеер для наушников подключился' }[kind] ?? 'Плеер подключился');
     this.#prefetch();
   }
 
   playerDisconnected(kind) {
     this.#players[kind]--;
-    this.log.info('Плеер отключился');
+    this.log.info(kind === 'monitor' ? 'Плеер для наушников отключился' : 'Плеер отключился');
   }
 
   // Заранее качаем текущий и пару следующих треков в тех форматах, которые нужны подключённым плеерам.
   // Если трек скачать не удалось — убираем его из очереди с возвратом баллов, не дожидаясь его очереди.
   #prefetch() {
-    const kinds = Object.keys(this.#players).filter((kind) => this.#players[kind] > 0);
-    if (!kinds.length) kinds.push('audio');
+    const kinds = new Set(['audio']); // звук нужен всегда: его играют и плеер для стрима, и наушники
+    if (this.#players.video > 0) kinds.add('video');
     for (const track of this.queue.all().slice(0, PREFETCH_AHEAD + 1)) {
       for (const kind of kinds) {
         const key = `${track.id}.${kind}`;
