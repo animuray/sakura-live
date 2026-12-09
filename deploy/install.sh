@@ -33,6 +33,21 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q curl ca-certificates gnupg unzip ffmpeg debian-keyring debian-archive-keyring apt-transport-https
 
+step "Подготовка маленького сервера"
+# Подкачка страхует от нехватки памяти, когда yt-dlp и ffmpeg работают одновременно
+if (( $(free -m | awk '/^Mem:/ {print $2}') < 2000 )) && [[ -z "$(swapon --show --noheadings)" ]]; then
+  fallocate -l 1G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo "Создан файл подкачки 1 ГБ"
+fi
+# Системный журнал по умолчанию может занять до 10% диска — на 10 ГБ это много
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=200M\n' > /etc/systemd/journald.conf.d/twitch-music.conf
+systemctl restart systemd-journald
+
 step "Node.js"
 if ! command -v node >/dev/null || (( $(node -p 'process.versions.node.split(".")[0]') < 22 )); then
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
@@ -164,6 +179,8 @@ if command -v ufw >/dev/null && ufw status | grep -q 'Status: active'; then
   ufw allow 80/tcp >/dev/null
   ufw allow 443/tcp >/dev/null
 fi
+
+apt-get clean
 
 step "Проверки"
 SERVER_IP="$(curl -fsS4 https://api.ipify.org || true)"

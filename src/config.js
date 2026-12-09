@@ -14,15 +14,18 @@ export const env = {
   ytdlpPath: process.env.YTDLP_PATH?.trim() || 'yt-dlp',
   ytdlpCookies: process.env.YTDLP_COOKIES?.trim() || '',
   ytdlpArgs: (process.env.YTDLP_ARGS || '').split(/\s+/).filter(Boolean),
-  mediaCacheMb: Number(process.env.MEDIA_CACHE_MB) || 5000,
+  mediaCacheMb: Number(process.env.MEDIA_CACHE_MB) || 2000,
 };
 env.redirectUri = `${env.publicUrl}/auth/callback`;
 env.secureCookies = env.publicUrl.startsWith('https://');
 
+// Подсказка из версий, где был поиск по названию, — заменяем на актуальную
+export const LEGACY_PROMPTS = ['Ссылка на YouTube или название трека'];
+
 export const DEFAULT_SETTINGS = {
   rewardTitle: 'Заказать трек',
   rewardCost: 300,
-  rewardPrompt: 'Ссылка на YouTube или название трека',
+  rewardPrompt: 'Вставьте ссылку на трек с YouTube',
   maxDurationSec: 420,
   maxQueue: 30,
   perUserLimit: 2,

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { DEFAULT_SETTINGS, env, mergeSettings } from './config.js';
+import { DEFAULT_SETTINGS, LEGACY_PROMPTS, env, mergeSettings } from './config.js';
 import { ChannelLog } from './log.js';
 import * as media from './media.js';
 import { Queue } from './queue.js';
@@ -31,6 +31,7 @@ export class Channel extends EventEmitter {
     this.profile.playerKey ??= newPlayerKey();
     this.#saveProfile();
     this.settings = { ...DEFAULT_SETTINGS, ...load(`${this.base}/settings`, {}) };
+    if (LEGACY_PROMPTS.includes(this.settings.rewardPrompt)) this.settings.rewardPrompt = DEFAULT_SETTINGS.rewardPrompt;
     this.status = { eventsub: 'stopped', reward: null, error: null };
 
     this.log = new ChannelLog(() => this.login);
@@ -213,11 +214,13 @@ export class Channel extends EventEmitter {
         should_redemptions_skip_request_queue: false,
       });
       this.log.info(`Создана награда «${reward.title}» за ${reward.cost} баллов`);
-    } else if (reward.should_redemptions_skip_request_queue || !reward.is_user_input_required || !reward.is_enabled) {
+    } else if (reward.should_redemptions_skip_request_queue || !reward.is_user_input_required || !reward.is_enabled ||
+      reward.prompt !== this.settings.rewardPrompt) {
       reward = await this.api.updateReward(reward.id, {
         is_enabled: true,
         is_user_input_required: true,
         should_redemptions_skip_request_queue: false,
+        prompt: this.settings.rewardPrompt,
       });
     }
     this.profile.rewardId = reward.id;

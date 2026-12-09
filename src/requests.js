@@ -24,29 +24,18 @@ function checkVideo(video, settings, { ignoreDuration = false } = {}) {
   }
 }
 
+// Принимаем только ссылку на конкретный ролик: поиск по названию слишком часто находит не то
 async function resolve(input, settings, options) {
   const text = input.trim();
-  if (!text) throw new RequestError('нужна ссылка на YouTube или название трека');
-
   const videoId = youtube.parseVideoId(text);
-  if (videoId) {
-    const video = await youtube.getVideo(videoId);
-    checkVideo(video, settings, options);
-    return video;
+  if (!videoId) {
+    if (/youtu\.?be/i.test(text)) throw new RequestError('нужна ссылка на конкретный трек, а не на плейлист или канал');
+    if (/https?:\/\//i.test(text)) throw new RequestError('поддерживаются только ссылки на YouTube');
+    throw new RequestError('пришли ссылку на трек с YouTube, по названию заказать нельзя');
   }
-  if (/https?:\/\//i.test(text)) throw new RequestError('поддерживаются только ссылки на YouTube');
-
-  // По названию берём первый результат, который проходит по правилам
-  let lastError = new RequestError(`ничего не нашлось по запросу «${text}»`);
-  for (const candidate of (await youtube.search(text)).slice(0, 5)) {
-    try {
-      checkVideo(candidate, settings, options);
-      return candidate;
-    } catch (err) {
-      lastError = err;
-    }
-  }
-  throw lastError;
+  const video = await youtube.getVideo(videoId);
+  checkVideo(video, settings, options);
+  return video;
 }
 
 const pickTrack = (v) => ({ videoId: v.videoId, title: v.title, author: v.author, durationSec: v.durationSec });

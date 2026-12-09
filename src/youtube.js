@@ -69,19 +69,3 @@ export async function getVideo(videoId) {
     live: LIVE_STATUSES.has(info.live_status),
   };
 }
-
-export async function search(query) {
-  if (env.youtubeApiKey) {
-    const items = await apiGet('search', { part: 'snippet', type: 'video', maxResults: '5', q: query });
-    const ids = items.map((item) => item.id.videoId);
-    return ids.length ? videosFromApi(ids) : [];
-  }
-  const info = await ytdlpJson(['--flat-playlist', `ytsearch5:${query}`]);
-  return (info.entries ?? []).filter((e) => e.id).map((e) => ({
-    videoId: e.id,
-    title: e.title ?? e.id,
-    author: e.channel || e.uploader || '',
-    durationSec: e.duration ?? null,
-    live: LIVE_STATUSES.has(e.live_status),
-  }));
-}
