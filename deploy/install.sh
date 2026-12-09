@@ -28,6 +28,17 @@ esac
 step() { echo -e "\n\033[1;35m==> $*\033[0m"; }
 warn() { echo -e "\033[1;33m$*\033[0m"; }
 
+# Caddy нужны порты 80 и 443 — проверяем до установки, чтобы не упасть на середине
+busy="$(ss -ltnpH '( sport = :80 or sport = :443 )' | grep -v '"caddy"' || true)"
+if [[ -n "$busy" ]]; then
+  warn "Порты 80/443 заняты другой программой — Caddy не сможет выпустить HTTPS-сертификат:"
+  echo "$busy"
+  warn "Если это ненужный веб-сервер от хостинга, остановите его, например:"
+  warn "  sudo systemctl disable --now nginx apache2"
+  warn "и запустите установку снова."
+  exit 1
+fi
+
 step "Системные пакеты"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
