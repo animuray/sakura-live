@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Инструкция по настройке</title>
+<style>
+  :root {
+    --bg: #0e0e10;
+    --panel: #18181b;
+    --panel-2: #1f1f23;
+    --border: #2f2f35;
+    --text: #efeff1;
+    --muted: #adadb8;
+    --accent: #9147ff;
+    --accent-soft: #bf94ff;
+    --mark: #ff4f9a;
+    --warn: #ffb31a;
+    --ok: #00c853;
+    --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 'Segoe UI', Inter, system-ui, sans-serif; }
+  a { color: var(--accent-soft); }
+  code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 4px; font-size: .92em; overflow-wrap: anywhere; }
+  .ui { color: #fff; font-weight: 600; white-space: nowrap; }
+
+  .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 40px; max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+  nav { position: sticky; top: 24px; align-self: start; font-size: 14px; }
+  nav a { display: block; color: var(--muted); text-decoration: none; padding: 5px 0 5px 12px; border-left: 2px solid var(--border); }
+  nav a:hover { color: var(--text); border-left-color: var(--accent); }
+  nav .back { border: none; padding-left: 0; margin-bottom: 16px; color: var(--accent-soft); }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; padding: 20px 16px 60px; gap: 8px; }
+    nav { position: static; }
+    nav a:not(.back) { display: none; }
+  }
+
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 56px 0 12px; padding-top: 8px; display: flex; gap: 12px; align-items: center; }
+  h2 .n { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; font-size: 17px; }
+  h3 { font-size: 17px; margin: 32px 0 8px; }
+  .lead { color: var(--muted); font-size: 17px; margin: 0 0 24px; max-width: 720px; }
+  p, li { max-width: 760px; }
+  ol.steps, ul.list { padding-left: 22px; }
+  ol.steps li, ul.list li { margin-bottom: 8px; }
+
+  .callout { border-radius: 8px; padding: 12px 16px; margin: 16px 0; max-width: 760px; border-left: 3px solid; background: var(--panel); }
+  .callout.tip { border-color: var(--ok); }
+  .callout.warn { border-color: var(--warn); }
+  .callout b:first-child { display: block; margin-bottom: 2px; }
+
+  /* Схема дорожек */
+  .flow { display: grid; grid-template-columns: auto auto 1fr; gap: 10px 14px; align-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; max-width: 760px; margin: 16px 0; }
+  .chip { padding: 6px 12px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border); white-space: nowrap; }
+  .chip.on { border-color: var(--ok); }
+  .chip.off { border-color: var(--bad); color: var(--muted); text-decoration: line-through; }
+  .flow .src { grid-row: span 2; align-self: stretch; display: grid; place-items: center; text-align: center; }
+  .flow .res { color: var(--muted); }
+  .flow .res b { color: var(--text); }
+  @media (max-width: 600px) { .flow { grid-template-columns: 1fr; } .flow .src { grid-row: auto; } }
+
+  /* Скриншоты с отметками */
+  figure.shot { margin: 16px 0 8px; max-width: 900px; }
+  .frame { position: relative; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; line-height: 0; }
+  .frame img { width: 100%; height: auto; display: block; }
+  .mark { position: absolute; border: 2px solid var(--mark); border-radius: 6px; box-shadow: 0 0 0 3px rgba(255, 79, 154, .25); }
+  .mark::after {
+    content: attr(data-n); position: absolute; top: -12px; left: -12px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--mark); color: #fff; font: 700 13px/22px 'Segoe UI', sans-serif; text-align: center;
+  }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .legend { list-style: none; padding: 0; margin: 12px 0 0; max-width: 760px; }
+  .legend li { display: flex; gap: 10px; margin-bottom: 8px; }
+  .legend .num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--mark); color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center; margin-top: 2px; }
+
+  table { border-collapse: collapse; width: 100%; max-width: 860px; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  @media (max-width: 600px) { td:first-child { white-space: normal; } }
+  .table-wrap { overflow-x: auto; }
+
+  details { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 8px 0; max-width: 760px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav>
+    <a class="back" href="/">← Вернуться в панель</a>
+    <a href="#how">Как это работает</a>
+    <a href="#start">1. Запуск программы</a>
+    <a href="#source">2. Плеер в OBS</a>
+    <a href="#tracks">3. Дорожки звука</a>
+    <a href="#vod">4. Дорожка VOD</a>
+    <a href="#check">5. Проверка</a>
+    <a href="#panel">6. Настройки панели</a>
+    <a href="#points">7. Что с баллами</a>
+    <a href="#faq">Частые проблемы</a>
+  </nav>
+
+  <main>
+    <h1>Настройка заказа музыки</h1>
+    <p class="lead">Пошагово, от запуска программы до стрима, где зрители слышат заказанные треки,
+      а в записи (VOD) музыки нет. Займёт минут 10.</p>
+
+    <h2 id="how">Как это работает</h2>
+    <ol class="steps">
+      <li>Зритель тратит баллы канала на награду <span class="ui">«Заказать трек»</span> и вставляет ссылку на YouTube.</li>
+      <li>Программа проверяет ссылку (длину трека, лимиты) и ставит трек в очередь. Если трек не подходит — сразу возвращает баллы и пишет причину в чат.</li>
+      <li>Источник <span class="ui">«Браузер»</span> в OBS проигрывает очередь. Его звук идёт отдельно от остальных, поэтому его можно не пускать в запись.</li>
+    </ol>
+    <p>В OBS у каждого источника звука есть <b>дорожки</b> — как отдельные каналы. Мы отправляем музыку только на дорожку 1,
+      а Twitch записывает VOD с дорожки 2:</p>
+    <div class="flow">
+      <div class="chip src">Плеер<br>(«Браузер»)</div>
+      <div class="chip on">Дорожка 1 ✓</div>
+      <div class="res"><b>Прямой эфир</b> — зрители слышат музыку</div>
+      <div class="chip off">Дорожка 2</div>
+      <div class="res"><b>Запись VOD</b> — музыки нет, нет и претензий за авторские права</div>
+    </div>
+    <p>Микрофон и звук игры при этом идут на обе дорожки, так что в записи вас слышно как обычно.</p>
+
+    <h2 id="start"><span class="n">1</span> Запуск программы</h2>
+    <ol class="steps">
+      <li>Откройте терминал в папке программы и выполните <code>npm start</code>. <b>Не закрывайте это окно</b>, пока идёт стрим — без него заказы не принимаются и музыка не играет.</li>
+      <li>Откройте панель управления: <a href="/">http://localhost:3000</a>.</li>
+      <li>Нажмите <span class="ui">«Войти через Twitch»</span> и войдите аккаунтом своего канала. Программа сама создаст на канале награду <span class="ui">«Заказать трек»</span>.</li>
+    </ol>
+    <div class="callout warn">
+      <b>Баллы канала есть только у компаньонов и партнёров Twitch.</b>
+      Пока статуса нет, панель покажет ошибку про баллы — это нормально. Всё остальное можно настроить и проверить
+      через блок <span class="ui">«Тестовый заказ»</span> в панели: он работает как настоящий заказ, только без баллов и чата.
+    </div>
+
+    <h2 id="source"><span class="n">2</span> Добавляем плеер в OBS</h2>
+    <p>В OBS в блоке <span class="ui">«Источники»</span> нажмите <span class="ui">+</span> → <span class="ui">«Браузер»</span>,
+      назовите его, например, «Музыка» и заполните свойства:</p>
+    <figure class="shot">
+      <div class="frame" data-size="967,1009">
+        <img src="/guide/source-properties.png" alt="Свойства источника «Браузер» в OBS" loading="lazy">
+        <span class="mark" data-n="1" data-box="166,537,776,36"></span>
+        <span class="mark" data-n="2" data-box="96,578,846,77"></span>
+        <span class="mark" data-n="3" data-box="163,660,232,25"></span>
+        <span class="mark" data-n="4" data-box="163,818,370,52"></span>
+        <span class="mark" data-n="5" data-box="166,918,252,34"></span>
+      </div>
+      <figcaption>Свойства источника «Браузер». Здесь включён режим с видео.</figcaption>
+    </figure>
+    <ul class="legend">
+      <li><span class="num">1</span><div><b>Ссылка</b> — выберите режим:<br>
+        <code>http://localhost:3000/player</code> — только звук и плашка «Сейчас играет» с названием трека;<br>
+        <code>http://localhost:3000/player?video=1</code> — видео клипа и плашка поверх.<br>
+        Плашку можно убрать, добавив <code>widget=0</code>: <code>/player?widget=0</code> или <code>/player?video=1&amp;widget=0</code>.</div></li>
+      <li><span class="num">2</span><div><b>Ширина и высота.</b> Для режима со звуком — <code>480</code> × <code>100</code>.
+        Для видео — <code>1920</code> × <code>1080</code> (на скриншоте 400 × 400, поэтому у клипа чёрные полосы).
+        Потом размер на сцене можно подогнать мышкой.</div></li>
+      <li><span class="num">3</span><div><b>«Управление аудио через OBS» — включить.</b> Самая важная галочка: без неё звук идёт мимо OBS
+        и его нельзя развести по дорожкам.</div></li>
+      <li><span class="num">4</span><div><b>«Отключать источник, когда не видим» и «Обновить браузер, когда сцена становится активной» — выключить.</b>
+        Иначе музыка будет обрываться при каждой смене сцены. Если хотите, чтобы музыка играла на всех сценах, добавьте этот источник на каждую
+        (правый клик → <span class="ui">«Копировать»</span> → на другой сцене <span class="ui">«Вставить (ссылка)»</span>).</div></li>
+      <li><span class="num">5</span><div><b>«Обновить кэш текущей страницы»</b> — перезагружает плеер. Нажимайте после обновления программы или если плеер «завис».</div></li>
+    </ul>
+    <p>Поле <span class="ui">CSS</span> и <span class="ui">«Разрешение страницы»</span> оставьте как есть.</p>
+    <div class="callout warn">
+      <b>Только один плеер.</b> Если добавить два таких источника или открыть плеер ещё и во вкладке браузера, музыка будет звучать дважды.
+      Панель управления предупредит об этом жёлтой плашкой.
+    </div>
+
+    <h2 id="tracks"><span class="n">3</span> Убираем музыку с дорожки записи</h2>
+    <p>Откройте окно <span class="ui">«Расширенные свойства звука»</span> одним из способов:</p>
+    <ul class="list">
+      <li>верхнее меню OBS <span class="ui">Правка</span> → <span class="ui">Расширенные свойства звука</span>;</li>
+      <li>или значок с шестерёнками внизу микшера — рядом с кнопкой <span class="ui">«Опции»</span>:</li>
+    </ul>
+    <figure class="shot" style="max-width:520px">
+      <div class="frame" data-size="400,268">
+        <img src="/guide/mixer.png" alt="Микшер звука OBS" loading="lazy">
+        <span class="mark" data-n="1" data-box="181,23,76,206"></span>
+        <span class="mark" data-n="2" data-box="269,234,30,30"></span>
+      </div>
+      <figcaption>1 — плеер в микшере: шкала прыгает, значит музыка доходит до OBS. 2 — кнопка «Расширенные свойства звука».</figcaption>
+    </figure>
+    <p>В открывшейся таблице найдите строку с плеером (<span class="ui">«Браузер»</span> или как вы его назвали) и в колонке
+      <span class="ui">«Дорожки»</span> <b>снимите галочку 2</b>. У остальных источников ничего не меняйте.</p>
+    <figure class="shot">
+      <div class="frame" data-size="1099,368">
+        <img src="/guide/advanced-audio.png" alt="Расширенные свойства звука" loading="lazy">
+        <span class="mark" data-n="1" data-box="932,78,36,25"></span>
+        <span class="mark" data-n="2" data-box="750,76,140,108"></span>
+      </div>
+      <figcaption>1 — у «Браузера» снята дорожка 2: в записи музыки не будет. 2 — мониторинг (прослушивание).</figcaption>
+    </figure>
+
+    <h3>Что значат колонки</h3>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Колонка</th><th>Что делает</th><th>Что ставить</th></tr>
+      <tr><td>Громкость</td><td>Громкость источника в OBS — то же, что ползунок в микшере.</td><td>Для музыки −15…−20 dB, чтобы не перекрывала голос. Громкость самого плеера ещё есть в панели программы.</td></tr>
+      <tr><td>Моно</td><td>Сводит стерео в один канал.</td><td>Выключено.</td></tr>
+      <tr><td>Баланс</td><td>Левый/правый канал.</td><td>По центру.</td></tr>
+      <tr><td>Сдвиг синхронизации</td><td>Задерживает звук источника.</td><td><code>0 ms</code>.</td></tr>
+      <tr><td>Мониторинг аудио</td><td>Слышите ли <b>вы сами</b> этот источник в наушниках. На стрим не влияет.</td><td>
+        <b>Браузер</b> — включить, чтобы слышать музыку.<br>
+        <b>Микрофон</b> — выключить, иначе будете слышать свой голос с задержкой.<br>
+        <b>Звук рабочего стола</b> — выключить: вы и так его слышите.</td></tr>
+      <tr><td>Дорожки</td><td>На какие дорожки идёт звук источника.</td><td><b>Браузер</b> — все, кроме 2. Остальные — все.</td></tr>
+    </table>
+    </div>
+
+    <h2 id="vod"><span class="n">4</span> Включаем дорожку VOD для Twitch</h2>
+    <p>Откройте <span class="ui">Настройки</span> → <span class="ui">Вывод</span>:</p>
+    <figure class="shot">
+      <div class="frame" data-size="977,754">
+        <img src="/guide/output.png" alt="Настройки вывода OBS" loading="lazy">
+        <span class="mark" data-n="1" data-box="378,86,590,34"></span>
+        <span class="mark" data-n="2" data-box="196,126,98,28"></span>
+        <span class="mark" data-n="3" data-box="401,198,34,24"></span>
+        <span class="mark" data-n="4" data-box="212,267,254,26"></span>
+      </div>
+      <figcaption>Настройки → Вывод в расширенном режиме.</figcaption>
+    </figure>
+    <ul class="legend">
+      <li><span class="num">1</span><div><b>Режим вывода — «Расширенный».</b> В «Простом» режиме дорожки VOD нет.
+        После переключения проверьте битрейт и кодировщик — OBS может показать их заново.</div></li>
+      <li><span class="num">2</span><div>Вкладка <b>«Трансляция»</b>.</div></li>
+      <li><span class="num">3</span><div><b>Звуковая дорожка — 1.</b> Это звук прямого эфира, в нём музыка есть.</div></li>
+      <li><span class="num">4</span><div><b>«Дорожка VOD на Twitch» — включить и выбрать 2.</b> Из этой дорожки Twitch сделает звук записи — без музыки.</div></li>
+    </ul>
+    <h3>Записи на компьютер</h3>
+    <p>На вкладке <span class="ui">«Запись»</span> выберите, какие дорожки писать в файл:</p>
+    <ul class="list">
+      <li>только <b>2</b> — файл без музыки, можно сразу загружать на YouTube;</li>
+      <li><b>1</b> и <b>2</b> — в файле будут обе версии звука, при монтаже выберете нужную. Обычные плееры играют только первую дорожку — с музыкой.</li>
+    </ul>
+    <div class="callout warn">
+      <b>Клипы зрителей будут с музыкой.</b> Twitch нарезает клипы из прямого эфира, а не из VOD,
+      поэтому дорожка VOD на клипы не влияет. Это ограничение Twitch, обойти его нельзя.
+    </div>
+
+    <h2 id="check"><span class="n">5</span> Проверка</h2>
+    <ol class="steps">
+      <li>В панели в блоке <span class="ui">«Тестовый заказ»</span> вставьте ссылку на YouTube и нажмите <span class="ui">«Заказать как зритель»</span>.</li>
+      <li>В OBS у плеера в микшере должна прыгать шкала, а в панели — двигаться полоска прогресса.</li>
+      <li><b>Проверка записи без музыки:</b> на вкладке <span class="ui">Вывод → Запись</span> временно выберите только дорожку 2,
+        нажмите <span class="ui">«Начать запись»</span>, подождите 15 секунд, остановите и откройте файл. Музыки быть не должно, а ваш голос — должен.</li>
+    </ol>
+    <div class="callout tip">
+      <b>Если в записи всё же слышна музыка</b>, значит её ловит «Звук рабочего стола»: музыка играет в колонки через мониторинг,
+      а он записывает всё, что звучит в колонках. Выключите мониторинг у «Браузера» или в
+      <span class="ui">Настройки → Аудио → Устройство прослушивания</span> выберите наушники, а звук рабочего стола берите с другого устройства.
+    </div>
+
+    <h2 id="panel"><span class="n">6</span> Настройки панели</h2>
+    <h3>Управление музыкой</h3>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Элемент</th><th>Что делает</th></tr>
+      <tr><td>Пауза / Продолжить</td><td>Ставит музыку на паузу. В режиме видео клип на паузе скрывается.</td></tr>
+      <tr><td>Пропустить</td><td>Переходит к следующему треку. Баллы за пропущенный трек возвращаются, только если включена настройка «Возвращать баллы, если я пропустил трек».</td></tr>
+      <tr><td>Громкость</td><td>Громкость плеера. Итоговая громкость на стриме = эта громкость + ползунок плеера в микшере OBS.</td></tr>
+      <tr><td>▲ ▼</td><td>Двигает трек в очереди выше или ниже.</td></tr>
+      <tr><td>✕</td><td>Убирает трек из очереди и <b>возвращает зрителю баллы</b>. Перед этим спросит подтверждение.</td></tr>
+      <tr><td>Добавить от себя</td><td>Ставит трек в очередь от вашего имени. Ограничение по длине на ваши треки не действует.</td></tr>
+      <tr><td>Тестовый заказ</td><td>Заказ «как будто от зрителя» с указанным ником: те же проверки и лимиты, но без баллов и без сообщений в чат. Показывает, что программа ответила бы в чате.</td></tr>
+      <tr><td>События</td><td>Журнал: кто что заказал, какие заказы отклонены и почему, ошибки подключения.</td></tr>
+    </table>
+    </div>
+
+    <h3>Награда и правила</h3>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Настройка</th><th>Что делает</th></tr>
+      <tr><td>Принимать заказы</td><td>Выключите, чтобы временно закрыть заказы: зрители будут видеть награду, но не смогут её купить. Очередь при этом доигрывает.</td></tr>
+      <tr><td>Название награды</td><td>Как награда называется в меню баллов канала. До 45 символов. После сохранения меняется на Twitch сразу.</td></tr>
+      <tr><td>Подсказка зрителю</td><td>Текст над полем ввода в награде, например «Ссылка на YouTube».</td></tr>
+      <tr><td>Цена, баллов</td><td>Сколько баллов стоит заказ.</td></tr>
+      <tr><td>Макс. длина, мин</td><td>Треки длиннее отклоняются с возвратом баллов. <code>0</code> — без ограничения. Если длину не удалось узнать заранее, трек обрежется на этой минуте.</td></tr>
+      <tr><td>Макс. очередь</td><td>Сколько треков может ждать в очереди. Когда очередь заполнена, новые заказы отклоняются с возвратом баллов.</td></tr>
+      <tr><td>Треков от одного зрителя</td><td>Сколько треков один зритель может держать в очереди одновременно (играющий тоже считается). Когда его трек отыграет — можно заказать снова. <code>0</code> — без лимита.</td></tr>
+      <tr><td>Возвращать баллы, если я пропустил трек</td><td>Выключено — пропуск считается выполненным заказом, баллы не возвращаются. Включено — пропустили, значит вернули.</td></tr>
+      <tr><td>Отвечать зрителям в чате</td><td>Программа пишет в чат от имени вашего канала: «@ник «Трек» — #3 в очереди» или почему заказ отклонён.</td></tr>
+    </table>
+    </div>
+
+    <h2 id="points"><span class="n">7</span> Что происходит с баллами</h2>
+    <div class="table-wrap">
+    <table>
+      <tr><th>Ситуация</th><th>Баллы</th></tr>
+      <tr><td>Трек доиграл</td><td>Списаны</td></tr>
+      <tr><td>Заказ не прошёл проверку (не YouTube, слишком длинный, уже в очереди, лимит)</td><td>Возвращены сразу, причина — в чате</td></tr>
+      <tr><td>Вы убрали трек кнопкой ✕</td><td>Возвращены</td></tr>
+      <tr><td>Трек не воспроизвёлся (удалён, автор запретил показ на других сайтах)</td><td>Возвращены, трек пропускается</td></tr>
+      <tr><td>Вы нажали «Пропустить»</td><td>По настройке «Возвращать баллы, если я пропустил трек»</td></tr>
+      <tr><td>Модератор вернул баллы в очереди наград Twitch</td><td>Возвращены, трек сам пропадает из очереди</td></tr>
+    </table>
+    </div>
+    <p>Заказы, сделанные, пока программа была выключена, она обработает при следующем запуске.</p>
+
+    <h2 id="faq">Частые проблемы</h2>
+    <details>
+      <summary>Музыка не играет, в панели жёлтая плашка «Плеер не подключён»</summary>
+      <p>Проверьте ссылку в свойствах источника (<code>http://localhost:3000/player</code>) и что программа запущена.
+        Нажмите в свойствах источника <span class="ui">«Обновить кэш текущей страницы»</span>.</p>
+    </details>
+    <details>
+      <summary>Плеер подключён, но звука нет в микшере</summary>
+      <p>Не включена галочка <span class="ui">«Управление аудио через OBS»</span> в свойствах источника, или ползунок плеера в микшере / громкость в панели на нуле.</p>
+    </details>
+    <details>
+      <summary>Музыка звучит дважды или с эхом</summary>
+      <p>Плеер открыт в двух местах (два источника или ещё и вкладка браузера) — оставьте один.
+        Или музыку повторно ловит «Звук рабочего стола» через мониторинг — см. совет в разделе <a href="#check">«Проверка»</a>.</p>
+    </details>
+    <details>
+      <summary>Трек пропускается, в журнале «автор запретил встраивание»</summary>
+      <p>Некоторые лейблы запрещают играть свои клипы вне YouTube. Программа пропускает такие треки и возвращает баллы — попробуйте другую загрузку этой песни.</p>
+    </details>
+    <details>
+      <summary>Ошибка «На канале уже есть награда …, созданная вручную»</summary>
+      <p>Twitch не даёт программе управлять наградами, созданными вручную. Удалите старую награду на Twitch или задайте другое название в настройках панели.</p>
+    </details>
+    <details>
+      <summary>Ошибка «Баллы канала доступны только компаньонам и партнёрам Twitch»</summary>
+      <p>Награды за баллы может создавать только канал со статусом компаньона. До этого пользуйтесь блоком «Тестовый заказ» — всё остальное работает.</p>
+    </details>
+    <details>
+      <summary>YouTube не грузится</summary>
+      <p>Плееру нужен рабочий доступ к YouTube с компьютера, на котором запущен OBS. Проверьте, открывается ли YouTube в обычном браузере.</p>
+    </details>
+  </main>
+</div>
+
+<script>
+  // Отметки на скриншотах заданы в пикселях исходной картинки, переводим в проценты
+  document.querySelectorAll('.frame').forEach((frame) => {
+    const [width, height] = frame.dataset.size.split(',').map(Number);
+    frame.querySelectorAll('.mark').forEach((mark) => {
+      const [x, y, w, h] = mark.dataset.box.split(',').map(Number);
+      Object.assign(mark.style, {
+        left: `${(x / width) * 100}%`,
+        top: `${(y / height) * 100}%`,
+        width: `${(w / width) * 100}%`,
+        height: `${(h / height) * 100}%`,
+      });
+    });
+  });
+</script>
+</body>
+</html>

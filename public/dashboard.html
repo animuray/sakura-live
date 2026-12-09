@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заказ музыки</title>
+<style>
+  :root {
+    --bg: #0e0e10;
+    --panel: #18181b;
+    --panel-2: #1f1f23;
+    --border: #2f2f35;
+    --text: #efeff1;
+    --muted: #adadb8;
+    --accent: #9147ff;
+    --accent-hover: #772ce8;
+    --danger: #e91916;
+    --warn: #ffb31a;
+    --ok: #00c853;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 'Segoe UI', Inter, system-ui, sans-serif; }
+  a { color: #bf94ff; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 18px; margin: 0; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  .guide-link { font-size: 14px; font-weight: 400; }
+  .account { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.bad { background: var(--danger); }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; padding: 16px 24px 40px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } header { padding: 12px 16px; } }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .panel-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; }
+  .muted { color: var(--muted); }
+  .banners { max-width: 1200px; margin: 0 auto; padding: 16px 24px 0; display: flex; flex-direction: column; gap: 8px; }
+  .banners:empty { display: none; }
+  @media (max-width: 860px) { .banners { padding: 16px 16px 0; } }
+  .banner { padding: 10px 14px; border-radius: 8px; border: 1px solid; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .banner.warn { border-color: #5c4510; background: #2a2210; }
+  .banner.bad { border-color: #5c1a1a; background: #2a1212; }
+  .banner code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 4px; }
+
+  button, .btn {
+    font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-block;
+  }
+  button:hover, .btn:hover { border-color: #53535f; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover, .btn.primary:hover { background: var(--accent-hover); }
+  button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.icon { padding: 4px 9px; }
+
+  input[type=text], input[type=number] {
+    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 7px 10px; width: 100%;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input[type=range] { accent-color: var(--accent); width: 140px; }
+  input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+
+  .now { display: flex; gap: 14px; align-items: center; }
+  .now img { width: 120px; height: 68px; object-fit: cover; border-radius: 6px; background: var(--panel-2); flex: none; }
+  .now-title { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+  .progress { height: 4px; background: var(--panel-2); border-radius: 2px; margin: 14px 0 4px; overflow: hidden; }
+  .progress div { height: 100%; width: 0; background: var(--accent); }
+  .times { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .volume { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--muted); }
+
+  .add { display: flex; gap: 8px; margin-bottom: 12px; }
+  .queue { list-style: none; margin: 0; padding: 0; }
+  .queue li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+  .queue li:first-child { border-top: none; }
+  .queue .num { width: 22px; color: var(--muted); text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+  .queue .info { flex: 1; min-width: 0; }
+  .queue .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .queue .m { font-size: 12px; color: var(--muted); }
+  .queue .actions { display: flex; gap: 4px; flex: none; }
+  .empty { color: var(--muted); padding: 8px 0; }
+
+  .switch { display: flex; gap: 10px; align-items: center; font-size: 15px; cursor: pointer; }
+  form.settings { display: grid; gap: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  .copy { display: flex; gap: 8px; }
+  .test-reply { padding: 8px 10px; border-radius: 6px; border-left: 3px solid var(--ok); background: var(--panel-2); overflow-wrap: anywhere; }
+  .test-reply.bad { border-left-color: var(--warn); }
+  .test-reply span { display: block; font-size: 12px; color: var(--muted); }
+  ol.steps { margin: 8px 0 0; padding-left: 18px; color: var(--muted); }
+  ol.steps li { margin-bottom: 4px; }
+
+  .log { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; font-size: 13px; }
+  .log li { padding: 4px 0; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  .log li:first-child { border-top: none; }
+  .log time { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+  .log .warn { color: var(--warn); }
+  .log .error { color: #ff6b6b; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 16px; z-index: 10; }
+  .modal[hidden] { display: none; }
+  .modal-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; }
+  .modal-box p { margin: 0 0 18px; font-size: 15px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; z-index: 20; max-width: calc(100% - 32px); }
+  .toast.bad { border-color: var(--danger); }
+  .toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Заказ музыки за баллы <a class="guide-link" href="/guide" target="_blank">Инструкция по настройке</a></h1>
+  <div class="account" id="account"></div>
+</header>
+<div class="banners" id="banners"></div>
+
+<main>
+  <section class="col">
+    <div class="panel">
+      <div class="panel-title">Сейчас играет</div>
+      <div class="now" id="now"></div>
+      <div class="progress"><div id="bar"></div></div>
+      <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+      <div class="controls">
+        <button id="pause">Пауза</button>
+        <button id="skip">Пропустить</button>
+        <label class="volume">Громкость <input type="range" id="volume" min="0" max="100"> <span id="volume-value"></span></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Очередь <span id="count"></span></div>
+      <form class="add" id="add">
+        <input type="text" id="add-input" placeholder="Добавить от себя: ссылка YouTube или название">
+        <button class="primary">Добавить</button>
+      </form>
+      <ol class="queue" id="queue"></ol>
+    </div>
+  </section>
+
+  <section class="col">
+    <div class="panel">
+      <div class="panel-title">Награда за баллы канала</div>
+      <label class="switch"><input type="checkbox" id="open"> <span>Принимать заказы</span></label>
+      <div class="muted" id="reward-info" style="margin-top:8px"></div>
+    </div>
+
+    <form class="panel settings" id="test">
+      <div class="panel-title">Тестовый заказ</div>
+      <div class="muted">Как будто зритель потратил баллы: те же проверки и очередь, но без баллов и сообщений в чат.</div>
+      <div class="field"><label for="t-name">Ник зрителя</label><input type="text" id="t-name" value="зритель" maxlength="25"></div>
+      <div class="field"><label for="t-input">Что зритель ввёл в награду</label><input type="text" id="t-input" placeholder="https://youtu.be/…"></div>
+      <div><button class="primary">Заказать как зритель</button></div>
+      <div class="test-reply" id="t-reply" hidden></div>
+    </form>
+
+    <form class="panel settings" id="settings">
+      <div class="panel-title">Настройки</div>
+      <div class="field"><label for="s-title">Название награды</label><input type="text" id="s-title" maxlength="45"></div>
+      <div class="field"><label for="s-prompt">Подсказка зрителю</label><input type="text" id="s-prompt" maxlength="200"></div>
+      <div class="row">
+        <div class="field"><label for="s-cost">Цена, баллов</label><input type="number" id="s-cost" min="1"></div>
+        <div class="field"><label for="s-duration">Макс. длина, мин</label><input type="number" id="s-duration" min="0" step="0.5"></div>
+        <div class="field"><label for="s-queue">Макс. очередь</label><input type="number" id="s-queue" min="1"></div>
+      </div>
+      <div class="field"><label for="s-user">Треков от одного зрителя в очереди (0 — без лимита)</label><input type="number" id="s-user" min="0"></div>
+      <label class="check"><input type="checkbox" id="s-refund"> Возвращать баллы, если я пропустил трек</label>
+      <label class="check"><input type="checkbox" id="s-chat"> Отвечать зрителям в чате</label>
+      <div><button class="primary">Сохранить</button></div>
+    </form>
+
+    <div class="panel">
+      <div class="panel-title">Подключение к OBS</div>
+      <div class="field">
+        <label>Звук + плашка «Сейчас играет» — источник 480 × 100</label>
+        <div class="copy"><input type="text" id="url-audio" readonly><button data-copy="url-audio">Копировать</button></div>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <label>Видео клипа на весь источник — источник 1920 × 1080</label>
+        <div class="copy"><input type="text" id="url-video" readonly><button data-copy="url-video">Копировать</button></div>
+      </div>
+      <ol class="steps">
+        <li>Источник «Браузер» с одним из адресов. Используйте один источник, иначе звук задвоится.</li>
+        <li>В свойствах источника включите «Управлять аудио через OBS».</li>
+        <li>В микшере нажмите ⋮ у источника → «Расширенные свойства аудио»: у плеера снимите дорожку VOD.</li>
+        <li>Без плашки: <code>/player?widget=0</code> или <code>/player?video=1&amp;widget=0</code>.</li>
+      </ol>
+      <p style="margin:10px 0 0"><a href="/guide" target="_blank">Подробная инструкция с картинками →</a></p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">События</div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-box">
+    <p id="modal-text"></p>
+    <div class="modal-actions">
+      <button id="modal-cancel">Отмена</button>
+      <button class="danger" id="modal-ok">Да</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const fmt = (sec) => {
+    if (!Number.isFinite(sec) || sec < 0) return '–:––';
+    const s = Math.floor(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+  };
+  const ytUrl = (id) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
+
+  let state = null;
+  let connected = false;
+  let settingsFilled = false;
+
+  // ---------- утилиты UI ----------
+  let toastTimer;
+  function toast(text, bad = false) {
+    const el = $('toast');
+    el.textContent = text;
+    el.className = 'toast' + (bad ? ' bad' : '');
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, bad ? 6000 : 2500);
+  }
+
+  function confirmModal(text, okLabel = 'Да') {
+    return new Promise((resolve) => {
+      $('modal-text').textContent = text;
+      $('modal-ok').textContent = okLabel;
+      $('modal').hidden = false;
+      $('modal-ok').focus();
+      const done = (result) => {
+        $('modal').hidden = true;
+        $('modal-ok').onclick = $('modal-cancel').onclick = $('modal').onclick = document.onkeydown = null;
+        resolve(result);
+      };
+      $('modal-ok').onclick = () => done(true);
+      $('modal-cancel').onclick = () => done(false);
+      $('modal').onclick = (e) => { if (e.target === $('modal')) done(false); };
+      document.onkeydown = (e) => { if (e.key === 'Escape') done(false); };
+    });
+  }
+
+  async function call(path, body = {}) {
+    try {
+      const res = await fetch('/api/' + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    } catch (err) {
+      const text = err.message || 'Сервер недоступен';
+      toast(text.charAt(0).toUpperCase() + text.slice(1), true);
+      throw err;
+    }
+  }
+
+  // ---------- отрисовка ----------
+  const EVENTSUB = {
+    connected: ['ok', 'на связи'],
+    connecting: ['warn', 'подключение…'],
+    reconnecting: ['warn', 'переподключение…'],
+    stopped: ['bad', 'отключено'],
+  };
+
+  function renderAccount() {
+    const { twitch } = state;
+    if (!twitch.configured) return $('account').innerHTML = '<span class="dot bad"></span> .env не заполнен';
+    if (!twitch.user) return $('account').innerHTML = '<a class="btn primary" href="/auth/login">Войти через Twitch</a>';
+    const [cls, text] = EVENTSUB[twitch.eventsub] ?? ['warn', twitch.eventsub];
+    $('account').innerHTML = `<span class="dot ${cls}"></span> ${esc(twitch.user.login)} · ${text} <button id="logout">Выйти</button>`;
+    $('logout').onclick = async () => {
+      if (await confirmModal('Выйти из Twitch? Новые заказы перестанут приниматься.', 'Выйти')) call('logout');
+    };
+  }
+
+  function renderBanners() {
+    const { twitch, players } = state;
+    const items = [];
+    if (!connected) items.push(['bad', 'Нет связи с программой — она закрыта или перезапускается.']);
+    if (!twitch.configured) {
+      items.push(['bad', 'Заполните <code>TWITCH_CLIENT_ID</code> и <code>TWITCH_CLIENT_SECRET</code> в файле <code>.env</code> и перезапустите программу (см. README).']);
+    } else if (!twitch.user) {
+      items.push(['warn', 'Войдите через Twitch, чтобы принимать заказы за баллы.']);
+    }
+    if (twitch.error) items.push(['bad', `${esc(twitch.error)} <button data-action="reconnect">Повторить</button>`]);
+    if (players === 0) items.push(['warn', `Плеер не подключён — музыка не играет. Добавьте в OBS источник «Браузер» с адресом <code>${esc(state.playerUrl)}</code> — <a href="/guide#source" target="_blank">как это сделать</a>.`]);
+    if (players > 1) items.push(['warn', `Плеер открыт в ${players} местах — музыка будет звучать несколько раз. Оставьте его только в OBS.`]);
+    $('banners').innerHTML = items.map(([cls, html]) => `<div class="banner ${cls}"><span>${html}</span></div>`).join('');
+  }
+
+  function requesterText(track) {
+    return track.requester ? `заказал ${esc(track.requester.name)}` : 'добавлено вами';
+  }
+
+  function renderNow() {
+    const { current, paused, position } = state.queue;
+    if (!current) {
+      $('now').innerHTML = '<div class="muted">Ничего не играет. Очередь пуста.</div>';
+    } else {
+      $('now').innerHTML = `
+        <img src="https://i.ytimg.com/vi/${encodeURIComponent(current.videoId)}/mqdefault.jpg" alt="">
+        <div>
+          <div class="now-title"><a href="${ytUrl(current.videoId)}" target="_blank" rel="noopener">${esc(current.title)}</a></div>
+          <div class="muted">${esc(current.author)} · ${requesterText(current)}</div>
+        </div>`;
+    }
+    $('pause').textContent = paused ? 'Продолжить' : 'Пауза';
+    $('pause').disabled = $('skip').disabled = !current;
+    renderProgress(current ? position : 0, current?.durationSec);
+  }
+
+  function renderProgress(position, duration) {
+    $('pos').textContent = fmt(position);
+    $('dur').textContent = duration ? fmt(duration) : '–:––';
+    $('bar').style.width = duration ? `${Math.min(100, (position / duration) * 100)}%` : '0';
+  }
+
+  function renderQueue() {
+    const { items } = state.queue;
+    $('count').textContent = items.length ? `${items.length} / ${state.settings.maxQueue}` : '';
+    if (!items.length) return $('queue').innerHTML = '<li class="empty">Пока пусто — ждём заказов</li>';
+    $('queue').innerHTML = items.map((t, i) => `
+      <li>
+        <span class="num">${i + 1}</span>
+        <div class="info">
+          <div class="t"><a href="${ytUrl(t.videoId)}" target="_blank" rel="noopener">${esc(t.title)}</a></div>
+          <div class="m">${requesterText(t)}${t.durationSec ? ' · ' + fmt(t.durationSec) : ''}</div>
+        </div>
+        <div class="actions">
+          <button class="icon" title="Выше" data-move="-1" data-id="${t.id}" ${i === 0 ? 'disabled' : ''}>▲</button>
+          <button class="icon" title="Ниже" data-move="1" data-id="${t.id}" ${i === items.length - 1 ? 'disabled' : ''}>▼</button>
+          <button class="icon" title="Убрать" data-remove="${t.id}">✕</button>
+        </div>
+      </li>`).join('');
+  }
+
+  function renderReward() {
+    const reward = state.twitch.reward;
+    $('open').disabled = !reward;
+    $('open').checked = Boolean(reward && !reward.paused);
+    $('reward-info').textContent = reward
+      ? `«${reward.title}» за ${reward.cost} баллов${reward.paused ? ' — сейчас на паузе, зрители видят её, но не могут заказать' : ''}`
+      : 'Награда появится после входа через Twitch.';
+  }
+
+  function fillSettings() {
+    const s = state.settings;
+    $('s-title').value = s.rewardTitle;
+    $('s-prompt').value = s.rewardPrompt;
+    $('s-cost').value = s.rewardCost;
+    $('s-duration').value = s.maxDurationSec / 60;
+    $('s-queue').value = s.maxQueue;
+    $('s-user').value = s.perUserLimit;
+    $('s-refund').checked = s.refundOnSkip;
+    $('s-chat').checked = s.chatReplies;
+    settingsFilled = true;
+  }
+
+  function renderLog() {
+    $('log').innerHTML = state.log.slice().reverse().map((e) => `
+      <li class="${e.level}"><time>${new Date(e.time).toLocaleTimeString('ru-RU')}</time><span class="${e.level}">${esc(e.text)}</span></li>`).join('');
+  }
+
+  function render() {
+    renderAccount();
+    renderBanners();
+    renderNow();
+    renderQueue();
+    renderReward();
+    renderLog();
+    if (document.activeElement !== $('volume')) {
+      $('volume').value = state.settings.volume;
+      $('volume-value').textContent = state.settings.volume;
+    }
+    $('url-audio').value = state.playerUrl;
+    $('url-video').value = state.playerUrl + '?video=1';
+    if (!settingsFilled) fillSettings();
+  }
+
+  // ---------- действия ----------
+  $('pause').onclick = () => call(state.queue.paused ? 'resume' : 'pause');
+  $('skip').onclick = () => call('skip');
+
+  let volumeTimer;
+  $('volume').oninput = (e) => {
+    $('volume-value').textContent = e.target.value;
+    clearTimeout(volumeTimer);
+    volumeTimer = setTimeout(() => call('volume', { value: Number(e.target.value) }), 150);
+  };
+
+  $('add').onsubmit = async (e) => {
+    e.preventDefault();
+    const input = $('add-input').value.trim();
+    if (!input) return;
+    const button = e.target.querySelector('button');
+    button.disabled = true;
+    try {
+      const { position } = await call('add', { input });
+      $('add-input').value = '';
+      toast(position === 0 ? 'Трек заиграл' : `Добавлено, #${position} в очереди`);
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  $('test').onsubmit = async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector('button');
+    button.disabled = true;
+    try {
+      const { accepted, reply } = await call('test-request', { name: $('t-name').value, input: $('t-input').value });
+      $('t-reply').className = 'test-reply' + (accepted ? '' : ' bad');
+      $('t-reply').innerHTML = `<span>${accepted ? 'Принят. В чат ушло бы:' : 'Отклонён. В чат ушло бы:'}</span>${esc(reply)}`;
+      $('t-reply').hidden = false;
+      if (accepted) $('t-input').value = '';
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  $('queue').onclick = async (e) => {
+    const move = e.target.closest('[data-move]');
+    if (move) return call('move', { id: move.dataset.id, delta: Number(move.dataset.move) });
+    const remove = e.target.closest('[data-remove]');
+    if (!remove) return;
+    const track = state.queue.items.find((t) => t.id === remove.dataset.remove);
+    if (!track) return;
+    const text = track.requester
+      ? `Убрать «${track.title}» из очереди? ${track.requester.name} получит баллы обратно.`
+      : `Убрать «${track.title}» из очереди?`;
+    if (await confirmModal(text, 'Убрать')) call('remove', { id: track.id });
+  };
+
+  $('banners').onclick = (e) => {
+    if (e.target.dataset.action === 'reconnect') call('reconnect');
+  };
+
+  $('open').onchange = (e) => {
+    call('requests-open', { open: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; });
+  };
+
+  $('settings').onsubmit = async (e) => {
+    e.preventDefault();
+    await call('settings', {
+      rewardTitle: $('s-title').value,
+      rewardPrompt: $('s-prompt').value,
+      rewardCost: Number($('s-cost').value),
+      maxDurationSec: Number($('s-duration').value) * 60,
+      maxQueue: Number($('s-queue').value),
+      perUserLimit: Number($('s-user').value),
+      refundOnSkip: $('s-refund').checked,
+      chatReplies: $('s-chat').checked,
+    }).finally(fillSettings);
+    toast('Настройки сохранены');
+  };
+
+  document.querySelectorAll('[data-copy]').forEach((button) => {
+    button.onclick = async () => {
+      const input = $(button.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(input.value);
+        toast('Адрес скопирован');
+      } catch {
+        input.select();
+      }
+    };
+  });
+
+  // ---------- связь с сервером ----------
+  const source = new EventSource('/api/events?role=dashboard');
+  source.onopen = () => { connected = true; if (state) renderBanners(); };
+  source.onerror = () => { connected = false; if (state) renderBanners(); };
+  source.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'state') {
+      state = msg.state;
+      render();
+    } else if (msg.type === 'progress' && state?.queue.current?.id === msg.trackId) {
+      state.queue.position = msg.position;
+      renderProgress(msg.position, msg.duration);
+    }
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "twitch-music-requests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Заказ музыки за баллы канала Twitch с выводом в отдельную звуковую дорожку OBS",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js"
+  },
+  "engines": {
+    "node": ">=22.9"
+  }
+}

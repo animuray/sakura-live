@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Музыкальный плеер</title>
+<style>
+  :root {
+    --card: rgba(14, 14, 16, 0.86);
+    --text: #efeff1;
+    --muted: #adadb8;
+    --accent: #9147ff;
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: 'Segoe UI', Inter, system-ui, sans-serif; color: var(--text); }
+  /* YouTube не играет в элементах меньше 200x200, поэтому просто уводим плеер за край */
+  #yt { position: fixed; left: -10000px; top: 0; width: 320px; height: 180px; }
+  /* Режим ?video=1 — видео на весь источник; без трека и на паузе прячем, чтобы не светить экран YouTube */
+  body.video #yt { left: 0; width: 100vw; height: 100vh; border: 0; pointer-events: none; transition: opacity .4s; }
+  body.video.idle #yt { opacity: 0; }
+  body.video .cover { display: none; }
+  body.video .card { left: 24px; bottom: 24px; }
+  .card {
+    position: fixed; left: 12px; bottom: 12px; right: 12px; max-width: 460px;
+    display: flex; gap: 12px; align-items: center;
+    padding: 10px 14px 12px 10px; border-radius: 10px;
+    background: var(--card); border-left: 4px solid var(--accent);
+    transition: opacity .3s, transform .3s;
+  }
+  .card.hidden { opacity: 0; transform: translateY(12px); }
+  .cover { width: 64px; height: 48px; border-radius: 6px; object-fit: cover; flex: none; }
+  .info { min-width: 0; flex: 1; }
+  .title { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 3px; margin-top: 8px; background: rgba(255,255,255,.15); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
+  .hint {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: rgba(0,0,0,.6); font-size: 18px; cursor: pointer;
+  }
+  .hint[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="yt"></div>
+<div class="card hidden" id="card">
+  <img class="cover" id="cover" alt="">
+  <div class="info">
+    <div class="title" id="title"></div>
+    <div class="meta" id="meta"></div>
+    <div class="bar"><i id="bar"></i></div>
+  </div>
+</div>
+<div class="hint" id="hint" hidden>Нажмите, чтобы разрешить звук</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const showWidget = params.get('widget') !== '0';
+  const videoMode = params.get('video') === '1';
+  const $ = (id) => document.getElementById(id);
+  document.body.classList.toggle('video', videoMode);
+
+  let player = null;
+  let ready = false;
+  let state = null;
+  let loadedId = null;
+
+  function post(path, body) {
+    return fetch('/api/player/' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('yt', {
+      width: 320,
+      height: 180,
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
+      events: {
+        onReady: () => { ready = true; apply(); },
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.ENDED && loadedId) post('ended', { trackId: loadedId });
+          if (e.data === YT.PlayerState.PLAYING) $('hint').hidden = true;
+        },
+        onError: (e) => { if (loadedId) post('error', { trackId: loadedId, code: e.data }); },
+      },
+    });
+  }
+
+  // Приводим плеер к состоянию очереди на сервере
+  function apply() {
+    render();
+    if (!ready || !state) return;
+    const { current, paused, position } = state.queue;
+    player.setVolume(state.settings.volume);
+
+    if (!current) {
+      if (loadedId) player.stopVideo();
+      loadedId = null;
+      return;
+    }
+    if (current.id !== loadedId) {
+      loadedId = current.id;
+      const video = { videoId: current.videoId, startSeconds: Math.floor(position || 0) };
+      if (paused) player.cueVideoById(video);
+      else player.loadVideoById(video);
+      if (!paused) setTimeout(checkAutoplay, 4000);
+      return;
+    }
+    const playerState = player.getPlayerState();
+    if (paused && playerState === YT.PlayerState.PLAYING) player.pauseVideo();
+    if (!paused && (playerState === YT.PlayerState.PAUSED || playerState === YT.PlayerState.CUED)) player.playVideo();
+  }
+
+  // В обычном браузере звук без клика может быть заблокирован; в OBS такого нет,
+  // и подсказку там показывать нельзя — она попадёт на стрим
+  function checkAutoplay() {
+    if (window.obsstudio || !state?.queue.current || state.queue.paused) return;
+    const s = player.getPlayerState();
+    if (s === YT.PlayerState.UNSTARTED || s === YT.PlayerState.CUED) $('hint').hidden = false;
+  }
+  $('hint').onclick = () => { $('hint').hidden = true; player?.playVideo(); };
+
+  function render() {
+    const current = state?.queue.current;
+    document.body.classList.toggle('idle', !current || state.queue.paused);
+    $('card').classList.toggle('hidden', !showWidget || !current);
+    if (!current) return;
+    $('title').textContent = current.title;
+    $('meta').textContent = current.requester ? `заказал ${current.requester.name}` : current.author || '';
+    const cover = `https://i.ytimg.com/vi/${current.videoId}/mqdefault.jpg`;
+    if ($('cover').src !== cover) $('cover').src = cover;
+  }
+
+  setInterval(() => {
+    if (!ready || !loadedId || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
+    const position = player.getCurrentTime();
+    const duration = player.getDuration();
+    $('bar').style.width = duration ? `${Math.min(100, (position / duration) * 100)}%` : '0';
+    post('progress', { trackId: loadedId, position, duration });
+  }, 1000);
+
+  const source = new EventSource('/api/events?role=player');
+  source.onopen = () => { loadedId = null; }; // после переподключения заново синхронизируемся с сервером
+  source.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'state') {
+      state = msg.state;
+      apply();
+    }
+  };
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
