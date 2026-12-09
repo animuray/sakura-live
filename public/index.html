@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Заказ музыки за баллы</title>
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0e0e10">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
@@ -36,13 +37,14 @@
   .error { border: 1px solid #5c1a1a; background: #2a1212; color: var(--text); border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; }
   .error[hidden] { display: none; }
   .foot { margin-top: 28px; font-size: 14px; }
+  .viewer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13.5px; }
   a { color: #bf94ff; }
 </style>
 </head>
 <body>
 <main>
   <h1>Заказ музыки за баллы канала</h1>
-  <p>Зрители тратят баллы канала Twitch и заказывают треки ссылкой на YouTube — музыка играет у вас в OBS.</p>
+  <p>Панель управления для стримеров. Зрители тратят баллы канала Twitch и заказывают треки ссылкой на YouTube — музыка играет у вас в OBS.</p>
   <ul>
     <li>не нужен VPN и доступ к YouTube: треки отдаёт сервер;</li>
     <li>баллы автоматически возвращаются, если трек не подошёл;</li>
@@ -53,7 +55,9 @@
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.3 3 3 6.4v13.2h4.6V22h2.6l2.4-2.4h3.7l5-5V3H4.3zm15.3 10.9-2.9 2.9h-4.6l-2.4 2.4v-2.4H5.8V4.7h13.8v9.2zM16.7 7.9h-1.7v5h1.7v-5zm-4.6 0h-1.7v5h1.7v-5z"/></svg>
     Войти через Twitch
   </a>
-  <p class="foot">Вход нужен аккаунтом канала, на котором вы стримите. <a href="/guide">Как всё настроить</a></p>
+  <p class="foot">Вход только для подключённых каналов — аккаунтом, на котором вы стримите. <a href="/guide">Как всё настроить</a></p>
+  <p class="viewer">Вы зритель? Здесь ничего делать не нужно: чтобы заказать трек, откройте на канале стримера
+    награды за баллы и выберите «Заказать трек».</p>
 </main>
 <script>
   const error = new URLSearchParams(location.search).get('error');

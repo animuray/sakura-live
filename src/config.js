@@ -8,7 +8,7 @@ export const env = {
   publicUrl: (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
   clientId: process.env.TWITCH_CLIENT_ID?.trim() || '',
   clientSecret: process.env.TWITCH_CLIENT_SECRET?.trim() || '',
-  // Логины Twitch, которым разрешено подключаться. Пусто — любой канал
+  // Логины Twitch, которым разрешено входить в панель. Пусто — никому
   allowedChannels: list(process.env.ALLOWED_CHANNELS),
   youtubeApiKey: process.env.YOUTUBE_API_KEY?.trim() || '',
   ytdlpPath: process.env.YTDLP_PATH?.trim() || 'yt-dlp',
@@ -17,6 +17,7 @@ export const env = {
   mediaCacheMb: Number(process.env.MEDIA_CACHE_MB) || 2000,
 };
 env.redirectUri = `${env.publicUrl}/auth/callback`;
+env.isAllowed = (login) => env.allowedChannels.includes(String(login).toLowerCase());
 env.secureCookies = env.publicUrl.startsWith('https://');
 
 // Подсказка из версий, где был поиск по названию, — заменяем на актуальную

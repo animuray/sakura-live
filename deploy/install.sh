@@ -88,20 +88,20 @@ set_env() {
     echo "$1=$2" >> "$ENV_FILE"
   fi
 }
-# Не заполненное в .env спрашиваем (или берём из переменных окружения при запуске)
+# Не заполненное в .env спрашиваем, пока не введут (или берём из переменных окружения при запуске)
 ask_env() {
   local key=$1 question=$2 value="${!1:-}"
   [[ -z "$value" ]] && value="$(get_env "$key")"
-  if [[ -z "$value" && -t 0 ]]; then
+  while [[ -z "$value" && -t 0 ]]; do
     read -rp "$question: " value
-  fi
+  done
   [[ -n "$value" ]] && set_env "$key" "$value"
   return 0
 }
 set_env PUBLIC_URL "https://$DOMAIN"
 ask_env TWITCH_CLIENT_ID "Twitch Client ID"
 ask_env TWITCH_CLIENT_SECRET "Twitch Client Secret"
-ask_env ALLOWED_CHANNELS "Логины Twitch-каналов через запятую, которым разрешено подключаться (Enter — любым)"
+ask_env ALLOWED_CHANNELS "Логины Twitch-каналов через запятую, которым разрешено входить в панель"
 chown "root:$APP_USER" "$ENV_FILE"
 chmod 640 "$ENV_FILE"
 PORT="$(get_env PORT)"
@@ -208,10 +208,12 @@ else
   warn "Служба $SERVICE не запустилась, смотрите: journalctl -u $SERVICE -n 50"
 fi
 
-if [[ -z "$(get_env TWITCH_CLIENT_ID)" || -z "$(get_env TWITCH_CLIENT_SECRET)" ]]; then
-  warn "\nНе заполнены TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET в $ENV_FILE."
-  warn "Заполните и перезапустите: sudo systemctl restart $SERVICE"
-fi
+for key in TWITCH_CLIENT_ID TWITCH_CLIENT_SECRET ALLOWED_CHANNELS; do
+  if [[ -z "$(get_env $key)" ]]; then
+    warn "\nНе заполнен $key в $ENV_FILE — без него войти в панель не получится."
+    warn "Заполните и перезапустите: sudo systemctl restart $SERVICE"
+  fi
+done
 
 echo -e "\n\033[1;32mГотово!\033[0m"
 echo "  Сайт:            https://$DOMAIN"

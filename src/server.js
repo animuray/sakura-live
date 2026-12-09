@@ -105,7 +105,10 @@ function setSessionCookie(res, sid, maxAge) {
   res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${env.secureCookies ? '; Secure' : ''}`);
 }
 
-const sessionChannel = (req) => channels.get(sessions.channelIdOf(cookies(req).sid));
+// Канал, убранный из ALLOWED_CHANNELS, сразу теряет доступ к панели и плееру
+const allowed = (channel) => (channel && env.isAllowed(channel.login) ? channel : null);
+const sessionChannel = (req) => allowed(channels.get(sessions.channelIdOf(cookies(req).sid)));
+const playerChannel = (key) => allowed(channels.byPlayerKey(key));
 
 const oauthStates = new Map(); // state → срок годности
 
@@ -128,7 +131,8 @@ async function callback(req, res, url) {
   if (!state || !oauthStates.delete(state)) return fail('Ссылка входа устарела, попробуйте ещё раз');
 
   const { userId, login: twitchLogin, tokens } = await auth.exchangeCode(params.get('code'));
-  if (env.allowedChannels.length && !env.allowedChannels.includes(twitchLogin.toLowerCase())) {
+  // Сервис только для своих: канал должен быть в ALLOWED_CHANNELS, пустой список не пускает никого
+  if (!env.isAllowed(twitchLogin)) {
     return fail(`Канал ${twitchLogin} не подключён к этому сервису. Попросите администратора добавить его`);
   }
   const channel = channels.getOrCreate(userId);
@@ -197,6 +201,8 @@ async function handleGet(req, res, url) {
     return sendPage(res, 'dashboard.html');
   }
   if (p === '/guide') return sendPage(res, 'guide.html');
+  // Сайт только для своих — поисковикам тут делать нечего
+  if (p === '/robots.txt') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('User-agent: *\nDisallow: /\n');
   if (/^\/(guide|icons)\/[\w-]+\.png$/.test(p)) return sendStatic(res, p, 'image/png');
   if (p === '/favicon.ico') return sendStatic(res, '/icons/favicon-32.png', 'image/png');
   if (p === '/manifest.webmanifest') return sendStatic(res, p, 'application/manifest+json');
@@ -211,18 +217,18 @@ async function handleGet(req, res, url) {
 
   let m = p.match(/^\/player\/([\da-f]{32})$/);
   if (m) {
-    if (!channels.byPlayerKey(m[1])) return sendMessagePage(res, 404, 'Ссылка на плеер устарела. Скопируйте новую в панели управления.');
+    if (!playerChannel(m[1])) return sendMessagePage(res, 404, 'Ссылка на плеер устарела. Скопируйте новую в панели управления.');
     return sendPage(res, 'player.html');
   }
   m = p.match(/^\/api\/player\/([\da-f]{32})\/events$/);
   if (m) {
-    const channel = channels.byPlayerKey(m[1]);
+    const channel = playerChannel(m[1]);
     if (!channel) return json(res, 404, { error: 'Ссылка на плеер устарела' });
     return openStream(req, res, channel, 'player', url.searchParams.get('kind') === 'video' ? 'video' : 'audio');
   }
   m = p.match(/^\/media\/([\da-f]{32})\/([\w-]{11})\/(audio|video)$/);
   if (m) {
-    const channel = channels.byPlayerKey(m[1]);
+    const channel = playerChannel(m[1]);
     // Отдаём только треки из очереди этого канала — иначе сервер стал бы открытой качалкой YouTube
     if (!channel || !channel.queue.hasVideo(m[2])) return res.writeHead(404).end('Not found');
     try {
@@ -249,7 +255,7 @@ async function handlePost(req, res, url) {
 
   const playerMatch = url.pathname.match(/^\/api\/player\/([\da-f]{32})\/(\w+)$/);
   if (playerMatch) {
-    const channel = channels.byPlayerKey(playerMatch[1]);
+    const channel = playerChannel(playerMatch[1]);
     const action = playerActions[playerMatch[2]];
     if (!channel || !action) return json(res, 404, { error: 'Not found' });
     action(channel, await readJson(req));
@@ -280,6 +286,6 @@ const server = http.createServer(async (req, res) => {
 server.listen(env.port, env.host, () => {
   console.log(`Сервис запущен: ${env.publicUrl} (слушает ${env.host}:${env.port})`);
   if (!env.clientId || !env.clientSecret) console.warn('Не заполнены TWITCH_CLIENT_ID и TWITCH_CLIENT_SECRET — вход через Twitch не заработает');
-  if (!env.allowedChannels.length) console.warn('ALLOWED_CHANNELS пуст — подключиться может любой канал Twitch');
+  if (!env.allowedChannels.length) console.warn('ALLOWED_CHANNELS пуст — войти не сможет ни один канал. Впишите логины в .env');
   channels.loadAll();
 });
