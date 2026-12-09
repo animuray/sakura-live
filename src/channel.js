@@ -97,7 +97,9 @@ export class Channel extends EventEmitter {
 
   // Ссылка на плеер видна в OBS, поэтому плееру отдаём только очередь и громкость наушников
   playerSnapshot() {
-    return { queue: this.queue.snapshot(), settings: { monitorVolume: this.settings.monitorVolume } };
+    // volume: 100 — для плееров, открытых в OBS до появления отдельной громкости наушников:
+    // их старый код ставит громкость из этого поля и без него не начинает играть
+    return { queue: this.queue.snapshot(), settings: { monitorVolume: this.settings.monitorVolume, volume: 100 } };
   }
 
   updateSettings(patch) {
