@@ -1,17 +1,24 @@
 import { EventEmitter } from 'node:events';
 
-export const events = new EventEmitter();
-export const entries = [];
+// Журнал канала: последние события показываются в панели, все пишутся в консоль сервера
+export class ChannelLog extends EventEmitter {
+  entries = [];
 
-function add(level, text) {
-  const entry = { time: Date.now(), level, text };
-  entries.push(entry);
-  if (entries.length > 100) entries.shift();
-  const stamp = new Date(entry.time).toLocaleTimeString('ru-RU');
-  (level === 'error' ? console.error : console.log)(`[${stamp}] ${text}`);
-  events.emit('entry', entry);
+  constructor(getName) {
+    super();
+    this.getName = getName;
+  }
+
+  #add(level, text) {
+    const entry = { time: Date.now(), level, text };
+    this.entries.push(entry);
+    if (this.entries.length > 100) this.entries.shift();
+    const stamp = new Date(entry.time).toISOString().slice(0, 19).replace('T', ' ');
+    (level === 'error' ? console.error : console.log)(`[${stamp}] [${this.getName()}] ${text}`);
+    this.emit('entry', entry);
+  }
+
+  info(text) { this.#add('info', text); }
+  warn(text) { this.#add('warn', text); }
+  error(text) { this.#add('error', text); }
 }
-
-export const info = (text) => add('info', text);
-export const warn = (text) => add('warn', text);
-export const error = (text) => add('error', text);

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заказ музыки за баллы</title>
+<style>
+  :root {
+    --bg: #0e0e10;
+    --panel: #18181b;
+    --border: #2f2f35;
+    --text: #efeff1;
+    --muted: #adadb8;
+    --accent: #9147ff;
+    --accent-hover: #772ce8;
+    --danger: #e91916;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); color: var(--text); font: 15px/1.55 'Segoe UI', Inter, system-ui, sans-serif; }
+  main { width: 100%; max-width: 480px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 10px; }
+  p { color: var(--muted); margin: 0 0 14px; }
+  ul { color: var(--muted); padding-left: 20px; margin: 0 0 24px; }
+  li { margin-bottom: 6px; }
+  .login { display: inline-flex; align-items: center; gap: 10px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; padding: 12px 22px; border-radius: 8px; }
+  .login:hover { background: var(--accent-hover); }
+  .login svg { width: 20px; height: 20px; }
+  .error { border: 1px solid #5c1a1a; background: #2a1212; color: var(--text); border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; }
+  .error[hidden] { display: none; }
+  .foot { margin-top: 28px; font-size: 14px; }
+  a { color: #bf94ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Заказ музыки за баллы канала</h1>
+  <p>Зрители тратят баллы канала Twitch и заказывают треки ссылкой на YouTube — музыка играет у вас в OBS.</p>
+  <ul>
+    <li>не нужен VPN и доступ к YouTube: треки отдаёт сервер;</li>
+    <li>баллы автоматически возвращаются, если трек не подошёл;</li>
+    <li>музыка идёт отдельной дорожкой и не попадает в запись стрима.</li>
+  </ul>
+  <div class="error" id="error" hidden></div>
+  <a class="login" href="/auth/login">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.3 3 3 6.4v13.2h4.6V22h2.6l2.4-2.4h3.7l5-5V3H4.3zm15.3 10.9-2.9 2.9h-4.6l-2.4 2.4v-2.4H5.8V4.7h13.8v9.2zM16.7 7.9h-1.7v5h1.7v-5zm-4.6 0h-1.7v5h1.7v-5z"/></svg>
+    Войти через Twitch
+  </a>
+  <p class="foot">Вход нужен аккаунтом канала, на котором вы стримите. <a href="/guide">Как всё настроить</a></p>
+</main>
+<script>
+  const error = new URLSearchParams(location.search).get('error');
+  if (error) {
+    document.getElementById('error').textContent = error;
+    document.getElementById('error').hidden = false;
+    history.replaceState(null, '', '/');
+  }
+</script>
+</body>
+</html>

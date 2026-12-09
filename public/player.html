@@ -12,11 +12,10 @@
   }
   html, body { margin: 0; background: transparent; overflow: hidden; }
   body { font-family: 'Segoe UI', Inter, system-ui, sans-serif; color: var(--text); }
-  /* YouTube не играет в элементах меньше 200x200, поэтому просто уводим плеер за край */
-  #yt { position: fixed; left: -10000px; top: 0; width: 320px; height: 180px; }
-  /* Режим ?video=1 — видео на весь источник; без трека и на паузе прячем, чтобы не светить экран YouTube */
-  body.video #yt { left: 0; width: 100vw; height: 100vh; border: 0; pointer-events: none; transition: opacity .4s; }
-  body.video.idle #yt { opacity: 0; }
+  #media { display: none; }
+  /* Режим ?video=1 — видео на весь источник; без трека и на паузе прячем */
+  body.video #media { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #000; transition: opacity .4s; }
+  body.video.idle #media { opacity: 0; }
   body.video .cover { display: none; }
   body.video .card { left: 24px; bottom: 24px; }
   .card {
@@ -41,7 +40,7 @@
 </style>
 </head>
 <body>
-<div id="yt"></div>
+<video id="media" preload="auto" playsinline></video>
 <div class="card hidden" id="card">
   <img class="cover" id="cover" alt="">
   <div class="info">
@@ -55,93 +54,95 @@
 <script>
   const params = new URLSearchParams(location.search);
   const showWidget = params.get('widget') !== '0';
-  const videoMode = params.get('video') === '1';
+  const kind = params.get('video') === '1' ? 'video' : 'audio';
+  const key = location.pathname.split('/')[2];
   const $ = (id) => document.getElementById(id);
-  document.body.classList.toggle('video', videoMode);
+  const media = $('media');
+  document.body.classList.toggle('video', kind === 'video');
 
-  let player = null;
-  let ready = false;
   let state = null;
   let loadedId = null;
+  let loading = false;
 
-  function post(path, body) {
-    return fetch('/api/player/' + path, {
+  function post(action, body) {
+    return fetch(`/api/player/${key}/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }).catch(() => {});
   }
 
-  function onYouTubeIframeAPIReady() {
-    player = new YT.Player('yt', {
-      width: 320,
-      height: 180,
-      playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
-      events: {
-        onReady: () => { ready = true; apply(); },
-        onStateChange: (e) => {
-          if (e.data === YT.PlayerState.ENDED && loadedId) post('ended', { trackId: loadedId });
-          if (e.data === YT.PlayerState.PLAYING) $('hint').hidden = true;
-        },
-        onError: (e) => { if (loadedId) post('error', { trackId: loadedId, code: e.data }); },
-      },
+  // В обычном браузере звук без клика может быть заблокирован; в OBS такого нет,
+  // и подсказку там показывать нельзя — она попадёт на стрим
+  function play() {
+    media.play().catch((err) => {
+      if (err.name === 'NotAllowedError' && !window.obsstudio) $('hint').hidden = false;
     });
   }
+  $('hint').onclick = () => { $('hint').hidden = true; play(); };
 
   // Приводим плеер к состоянию очереди на сервере
   function apply() {
     render();
-    if (!ready || !state) return;
+    if (!state) return;
     const { current, paused, position } = state.queue;
-    player.setVolume(state.settings.volume);
+    media.volume = state.settings.volume / 100;
 
     if (!current) {
-      if (loadedId) player.stopVideo();
+      if (loadedId) {
+        media.pause();
+        media.removeAttribute('src');
+        media.load();
+      }
       loadedId = null;
       return;
     }
     if (current.id !== loadedId) {
       loadedId = current.id;
-      const video = { videoId: current.videoId, startSeconds: Math.floor(position || 0) };
-      if (paused) player.cueVideoById(video);
-      else player.loadVideoById(video);
-      if (!paused) setTimeout(checkAutoplay, 4000);
+      loading = true;
+      media.src = `/media/${key}/${current.videoId}/${kind}`;
+      const startAt = Math.floor(position || 0);
+      media.addEventListener('loadedmetadata', () => { if (startAt) media.currentTime = startAt; }, { once: true });
+      if (!paused) play();
+      render();
       return;
     }
-    const playerState = player.getPlayerState();
-    if (paused && playerState === YT.PlayerState.PLAYING) player.pauseVideo();
-    if (!paused && (playerState === YT.PlayerState.PAUSED || playerState === YT.PlayerState.CUED)) player.playVideo();
+    if (paused && !media.paused) media.pause();
+    if (!paused && media.paused && !media.ended) play();
   }
 
-  // В обычном браузере звук без клика может быть заблокирован; в OBS такого нет,
-  // и подсказку там показывать нельзя — она попадёт на стрим
-  function checkAutoplay() {
-    if (window.obsstudio || !state?.queue.current || state.queue.paused) return;
-    const s = player.getPlayerState();
-    if (s === YT.PlayerState.UNSTARTED || s === YT.PlayerState.CUED) $('hint').hidden = false;
-  }
-  $('hint').onclick = () => { $('hint').hidden = true; player?.playVideo(); };
+  media.addEventListener('playing', () => { loading = false; render(); });
+  media.addEventListener('ended', () => { if (loadedId) post('ended', { trackId: loadedId }); });
+  media.addEventListener('error', () => {
+    if (loadedId && media.getAttribute('src')) post('error', { trackId: loadedId, code: media.error?.code ?? 0 });
+  });
 
   function render() {
     const current = state?.queue.current;
-    document.body.classList.toggle('idle', !current || state.queue.paused);
+    document.body.classList.toggle('idle', !current || state.queue.paused || loading);
     $('card').classList.toggle('hidden', !showWidget || !current);
     if (!current) return;
     $('title').textContent = current.title;
-    $('meta').textContent = current.requester ? `заказал ${current.requester.name}` : current.author || '';
-    const cover = `https://i.ytimg.com/vi/${current.videoId}/mqdefault.jpg`;
-    if ($('cover').src !== cover) $('cover').src = cover;
+    $('meta').textContent = loading
+      ? 'загружается…'
+      : current.requester ? `заказал ${current.requester.name}` : current.author || '';
+    const cover = `/thumb/${current.videoId}`;
+    if ($('cover').dataset.src !== cover) {
+      $('cover').dataset.src = cover;
+      $('cover').src = cover;
+    }
   }
+  $('cover').onerror = () => { $('cover').style.visibility = 'hidden'; };
+  $('cover').onload = () => { $('cover').style.visibility = ''; };
 
   setInterval(() => {
-    if (!ready || !loadedId || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
-    const position = player.getCurrentTime();
-    const duration = player.getDuration();
+    if (!loadedId || media.paused) return;
+    const { currentTime: position, duration } = media;
     $('bar').style.width = duration ? `${Math.min(100, (position / duration) * 100)}%` : '0';
-    post('progress', { trackId: loadedId, position, duration });
+    post('progress', { trackId: loadedId, position, duration: Number.isFinite(duration) ? duration : 0 });
   }, 1000);
 
-  const source = new EventSource('/api/events?role=player');
+  const source = new EventSource(`/api/player/${key}/events?kind=${kind}`);
   source.onopen = () => { loadedId = null; }; // после переподключения заново синхронизируемся с сервером
   source.onmessage = (e) => {
     const msg = JSON.parse(e.data);
@@ -151,6 +152,5 @@
     }
   };
 </script>
-<script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import { env } from '../config.js';
-import * as auth from './auth.js';
+import { refreshTokens } from './auth.js';
 
 export class TwitchError extends Error {
   constructor(status, message) {
@@ -8,85 +8,108 @@ export class TwitchError extends Error {
   }
 }
 
-async function helix(method, path, { query = {}, body } = {}, retried = false) {
-  const token = auth.getAccessToken();
-  if (!token) throw new TwitchError(401, 'Не выполнен вход в Twitch');
-  const res = await fetch(`https://api.twitch.tv/helix${path}?${new URLSearchParams(query)}`, {
-    method,
-    headers: {
-      'Client-Id': env.clientId,
-      Authorization: `Bearer ${token}`,
-      ...(body && { 'Content-Type': 'application/json' }),
-    },
-    body: body && JSON.stringify(body),
-  });
-  if (res.status === 401 && !retried) {
-    try {
-      await auth.refresh();
-    } catch {
-      throw new TwitchError(401, 'Сессия Twitch истекла, войдите заново');
-    }
-    return helix(method, path, { query, body }, true);
+// Helix API от имени одного канала. channel отдаёт токены и сохраняет обновлённые.
+export class TwitchApi {
+  #refreshing = null;
+
+  constructor(channel) {
+    this.channel = channel;
   }
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new TwitchError(res.status, data.message || res.statusText);
-  return data;
-}
 
-// Все вызовы ниже async, чтобы отсутствие входа приходило как отклонённый промис, а не синхронное исключение
-const me = () => {
-  const user = auth.getUser();
-  if (!user) throw new TwitchError(401, 'Не выполнен вход в Twitch');
-  return user.id;
-};
+  #me() {
+    if (!this.channel.tokens) throw new TwitchError(401, 'Канал не подключён к Twitch, войдите заново');
+    return this.channel.id;
+  }
 
-export async function getOwnRewards() {
-  const { data } = await helix('GET', '/channel_points/custom_rewards', {
-    query: { broadcaster_id: me(), only_manageable_rewards: 'true' },
-  });
-  return data;
-}
+  #refresh() {
+    this.#refreshing ??= (async () => {
+      try {
+        this.channel.setTokens(await refreshTokens(this.channel.tokens.refreshToken));
+      } catch (err) {
+        // Токен отозван (сменили пароль, отключили приложение) — нужен новый вход
+        if (err.status === 400 || err.status === 401) this.channel.setTokens(null);
+        throw err;
+      } finally {
+        this.#refreshing = null;
+      }
+    })();
+    return this.#refreshing;
+  }
 
-export async function createReward(fields) {
-  const { data } = await helix('POST', '/channel_points/custom_rewards', {
-    query: { broadcaster_id: me() },
-    body: fields,
-  });
-  return data[0];
-}
+  async #helix(method, path, { query = {}, body } = {}, retried = false) {
+    const token = this.channel.tokens?.accessToken;
+    if (!token) throw new TwitchError(401, 'Канал не подключён к Twitch, войдите заново');
+    const res = await fetch(`https://api.twitch.tv/helix${path}?${new URLSearchParams(query)}`, {
+      method,
+      headers: {
+        'Client-Id': env.clientId,
+        Authorization: `Bearer ${token}`,
+        ...(body && { 'Content-Type': 'application/json' }),
+      },
+      body: body && JSON.stringify(body),
+    });
+    if (res.status === 401 && !retried) {
+      try {
+        await this.#refresh();
+      } catch {
+        throw new TwitchError(401, 'Доступ к Twitch истёк, войдите заново');
+      }
+      return this.#helix(method, path, { query, body }, true);
+    }
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new TwitchError(res.status, data.message || res.statusText);
+    return data;
+  }
 
-export async function updateReward(id, fields) {
-  const { data } = await helix('PATCH', '/channel_points/custom_rewards', {
-    query: { broadcaster_id: me(), id },
-    body: fields,
-  });
-  return data[0];
-}
+  async getOwnRewards() {
+    const { data } = await this.#helix('GET', '/channel_points/custom_rewards', {
+      query: { broadcaster_id: this.#me(), only_manageable_rewards: 'true' },
+    });
+    return data;
+  }
 
-export async function getUnfulfilledRedemptions(rewardId) {
-  const { data } = await helix('GET', '/channel_points/custom_rewards/redemptions', {
-    query: { broadcaster_id: me(), reward_id: rewardId, status: 'UNFULFILLED', sort: 'OLDEST', first: '50' },
-  });
-  return data;
-}
+  async createReward(fields) {
+    const { data } = await this.#helix('POST', '/channel_points/custom_rewards', {
+      query: { broadcaster_id: this.#me() },
+      body: fields,
+    });
+    return data[0];
+  }
 
-// FULFILLED — баллы списаны окончательно, CANCELED — баллы возвращаются зрителю
-export async function setRedemptionStatus(rewardId, redemptionId, status) {
-  return helix('PATCH', '/channel_points/custom_rewards/redemptions', {
-    query: { broadcaster_id: me(), reward_id: rewardId, id: redemptionId },
-    body: { status },
-  });
-}
+  async updateReward(id, fields) {
+    const { data } = await this.#helix('PATCH', '/channel_points/custom_rewards', {
+      query: { broadcaster_id: this.#me(), id },
+      body: fields,
+    });
+    return data[0];
+  }
 
-export async function sendChat(message) {
-  return helix('POST', '/chat/messages', {
-    body: { broadcaster_id: me(), sender_id: me(), message: message.slice(0, 500) },
-  });
-}
+  async getUnfulfilledRedemptions(rewardId) {
+    const { data } = await this.#helix('GET', '/channel_points/custom_rewards/redemptions', {
+      query: { broadcaster_id: this.#me(), reward_id: rewardId, status: 'UNFULFILLED', sort: 'OLDEST', first: '50' },
+    });
+    return data;
+  }
 
-export async function subscribe(type, condition, sessionId) {
-  return helix('POST', '/eventsub/subscriptions', {
-    body: { type, version: '1', condition, transport: { method: 'websocket', session_id: sessionId } },
-  });
+  // FULFILLED — баллы списаны окончательно, CANCELED — баллы возвращаются зрителю
+  async setRedemptionStatus(rewardId, redemptionId, status) {
+    return this.#helix('PATCH', '/channel_points/custom_rewards/redemptions', {
+      query: { broadcaster_id: this.#me(), reward_id: rewardId, id: redemptionId },
+      body: { status },
+    });
+  }
+
+  async sendChat(message) {
+    const me = this.#me();
+    return this.#helix('POST', '/chat/messages', {
+      body: { broadcaster_id: me, sender_id: me, message: message.slice(0, 500) },
+    });
+  }
+
+  async subscribe(type, condition, sessionId) {
+    return this.#helix('POST', '/eventsub/subscriptions', {
+      body: { type, version: '1', condition, transport: { method: 'websocket', session_id: sessionId } },
+    });
+  }
 }

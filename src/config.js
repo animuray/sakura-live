@@ -1,14 +1,25 @@
-import { load, save } from './store.js';
+const port = Number(process.env.PORT) || 3000;
+const list = (value) => (value || '').split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 export const env = {
-  port: Number(process.env.PORT) || 3000,
+  port,
+  // На сервере слушаем только локальный интерфейс — снаружи запросы приходят через Caddy
+  host: process.env.HOST || '127.0.0.1',
+  publicUrl: (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
   clientId: process.env.TWITCH_CLIENT_ID?.trim() || '',
   clientSecret: process.env.TWITCH_CLIENT_SECRET?.trim() || '',
+  // Логины Twitch, которым разрешено подключаться. Пусто — любой канал
+  allowedChannels: list(process.env.ALLOWED_CHANNELS),
   youtubeApiKey: process.env.YOUTUBE_API_KEY?.trim() || '',
+  ytdlpPath: process.env.YTDLP_PATH?.trim() || 'yt-dlp',
+  ytdlpCookies: process.env.YTDLP_COOKIES?.trim() || '',
+  ytdlpArgs: (process.env.YTDLP_ARGS || '').split(/\s+/).filter(Boolean),
+  mediaCacheMb: Number(process.env.MEDIA_CACHE_MB) || 5000,
 };
-env.redirectUri = `http://localhost:${env.port}/auth/callback`;
+env.redirectUri = `${env.publicUrl}/auth/callback`;
+env.secureCookies = env.publicUrl.startsWith('https://');
 
-const DEFAULTS = {
+export const DEFAULT_SETTINGS = {
   rewardTitle: 'Заказать трек',
   rewardCost: 300,
   rewardPrompt: 'Ссылка на YouTube или название трека',
@@ -28,10 +39,10 @@ const LIMITS = {
   volume: [0, 100],
 };
 
-export const settings = { ...DEFAULTS, ...load('settings', {}) };
-
-export function updateSettings(patch) {
-  for (const [key, fallback] of Object.entries(DEFAULTS)) {
+// Возвращает новые настройки: известные ключи, числа в допустимых пределах
+export function mergeSettings(current, patch) {
+  const next = { ...DEFAULT_SETTINGS, ...current };
+  for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
     if (!(key in patch)) continue;
     let value = patch[key];
     if (typeof fallback === 'number') {
@@ -45,8 +56,7 @@ export function updateSettings(patch) {
       value = String(value).trim();
       if (!value) continue;
     }
-    settings[key] = value;
+    next[key] = value;
   }
-  save('settings', settings);
-  return settings;
+  return next;
 }

@@ -1,68 +1,71 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { env, settings, updateSettings } from './config.js';
-import * as log from './log.js';
-import { queue } from './queue.js';
-import * as requests from './requests.js';
+import * as channels from './channels.js';
+import { env } from './config.js';
+import * as media from './media.js';
+import * as sessions from './sessions.js';
 import * as auth from './twitch/auth.js';
-import * as twitch from './twitch/connection.js';
 
 const PUBLIC_DIR = path.resolve(import.meta.dirname, '..', 'public');
 const REWARD_FIELDS = ['rewardTitle', 'rewardCost', 'rewardPrompt'];
+const PUBLIC_ORIGIN = new URL(env.publicUrl).origin;
 
-const clients = new Set();
-const players = () => [...clients].filter((c) => c.role === 'player').length;
+// ---------- живые обновления (SSE) ----------
 
-function snapshot() {
-  return {
-    queue: queue.snapshot(),
-    settings,
-    twitch: { ...twitch.status, user: auth.getUser(), configured: Boolean(env.clientId && env.clientSecret) },
-    players: players(),
-    youtubeApi: Boolean(env.youtubeApiKey),
-    log: log.entries,
-    playerUrl: `http://localhost:${env.port}/player`,
-  };
-}
-
+const clients = new Set(); // { res, channelId, role: 'dashboard' | 'player', kind }
 const send = (client, msg) => client.res.write(`data: ${JSON.stringify(msg)}\n\n`);
+const scheduled = new Set();
 
-let pushScheduled = false;
-function pushState() {
-  if (pushScheduled) return;
-  pushScheduled = true;
+function pushState(channel) {
+  if (scheduled.has(channel.id)) return;
+  scheduled.add(channel.id);
   setImmediate(() => {
-    pushScheduled = false;
-    const state = snapshot();
-    for (const c of clients) send(c, { type: 'state', state });
+    scheduled.delete(channel.id);
+    const dashboard = channel.snapshot();
+    const player = channel.playerSnapshot();
+    for (const c of clients) {
+      if (c.channelId === channel.id) send(c, { type: 'state', state: c.role === 'player' ? player : dashboard });
+    }
   });
 }
 
-queue.on('change', pushState);
-queue.on('progress', (progress) => {
-  for (const c of clients) if (c.role === 'dashboard') send(c, { type: 'progress', ...progress });
+channels.events.on('created', (channel) => {
+  channel.on('change', () => pushState(channel));
+  channel.on('progress', (progress) => {
+    for (const c of clients) {
+      if (c.channelId === channel.id && c.role === 'dashboard') send(c, { type: 'progress', ...progress });
+    }
+  });
 });
-twitch.events.on('change', pushState);
-log.events.on('entry', pushState);
 
-function events(req, res, url) {
-  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-  const client = { res, role: url.searchParams.get('role') === 'player' ? 'player' : 'dashboard' };
+function openStream(req, res, channel, role, kind = 'audio') {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  const client = { res, channelId: channel.id, role, kind };
   clients.add(client);
-  send(client, { type: 'state', state: snapshot() });
-  if (client.role === 'player') {
-    log.info('Плеер подключился');
-  }
+  send(client, { type: 'state', state: role === 'player' ? channel.playerSnapshot() : channel.snapshot() });
+  if (role === 'player') channel.playerConnected(kind);
   req.on('close', () => {
     clients.delete(client);
-    if (client.role === 'player') log.info('Плеер отключился');
+    if (role === 'player') channel.playerDisconnected(kind);
   });
+}
+
+function dropPlayers(channel) {
+  for (const c of clients) if (c.channelId === channel.id && c.role === 'player') c.res.end();
 }
 
 setInterval(() => {
   for (const c of clients) c.res.write(': ping\n\n');
 }, 20_000);
+
+// ---------- ответы ----------
 
 function sendPage(res, name) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -79,53 +82,99 @@ function sendImage(res, pathname) {
 function sendMessagePage(res, status, text) {
   const safe = text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end(`<!doctype html><meta charset="utf-8"><body style="font:16px sans-serif;background:#0e0e10;color:#efeff1;padding:40px">
-<p>${safe}</p><p><a href="/" style="color:#bf94ff">Вернуться в панель</a></p>`);
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<body style="font:16px sans-serif;background:#0e0e10;color:#efeff1;padding:40px">
+<p>${safe}</p><p><a href="/" style="color:#bf94ff">На главную</a></p>`);
 }
 
-const pages = {
-  '/': (req, res) => sendPage(res, 'dashboard.html'),
-  '/player': (req, res) => sendPage(res, 'player.html'),
-  '/guide': (req, res) => sendPage(res, 'guide.html'),
-  '/api/events': events,
-  '/auth/login': (req, res) => {
-    if (!env.clientId || !env.clientSecret) return sendMessagePage(res, 500, 'Заполните TWITCH_CLIENT_ID и TWITCH_CLIENT_SECRET в .env и перезапустите программу.');
-    res.writeHead(302, { Location: auth.authorizeUrl() }).end();
+const redirect = (res, location) => res.writeHead(302, { Location: location }).end();
+const json = (res, status, body) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+
+// ---------- вход ----------
+
+function cookies(req) {
+  const result = {};
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index > 0) result[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return result;
+}
+
+function setSessionCookie(res, sid, maxAge) {
+  res.setHeader('Set-Cookie', `sid=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${env.secureCookies ? '; Secure' : ''}`);
+}
+
+const sessionChannel = (req) => channels.get(sessions.channelIdOf(cookies(req).sid));
+
+const oauthStates = new Map(); // state → срок годности
+
+function login(req, res) {
+  if (!env.clientId || !env.clientSecret) {
+    return sendMessagePage(res, 500, 'Сервер не настроен: администратору нужно заполнить TWITCH_CLIENT_ID и TWITCH_CLIENT_SECRET в .env.');
+  }
+  const now = Date.now();
+  for (const [state, expires] of oauthStates) if (expires < now) oauthStates.delete(state);
+  const state = crypto.randomUUID();
+  oauthStates.set(state, now + 10 * 60_000);
+  redirect(res, auth.authorizeUrl(state));
+}
+
+async function callback(req, res, url) {
+  const params = url.searchParams;
+  const fail = (text) => redirect(res, `/?error=${encodeURIComponent(text)}`);
+  if (params.get('error')) return fail(`Вход отменён: ${params.get('error_description') || params.get('error')}`);
+  const state = params.get('state');
+  if (!state || !oauthStates.delete(state)) return fail('Ссылка входа устарела, попробуйте ещё раз');
+
+  const { userId, login: twitchLogin, tokens } = await auth.exchangeCode(params.get('code'));
+  if (env.allowedChannels.length && !env.allowedChannels.includes(twitchLogin.toLowerCase())) {
+    return fail(`Канал ${twitchLogin} не подключён к этому сервису. Попросите администратора добавить его`);
+  }
+  const channel = channels.getOrCreate(userId);
+  channel.log.info(`Вход выполнен: ${twitchLogin}`);
+  channel.connect({ login: twitchLogin, tokens });
+  setSessionCookie(res, sessions.create(userId), sessions.MAX_AGE_SEC);
+  redirect(res, '/');
+}
+
+// ---------- маршруты ----------
+
+const actions = {
+  pause: (ch) => ch.queue.setPaused(true),
+  resume: (ch) => ch.queue.setPaused(false),
+  skip: (ch) => ch.queue.skip(),
+  remove: (ch, b) => ch.queue.remove(b.id),
+  move: (ch, b) => ch.queue.move(b.id, Math.sign(Number(b.delta))),
+  add: (ch, b) => ch.requests.addManual(b.input),
+  'test-request': (ch, b) => ch.requests.test(b),
+  volume: (ch, b) => ch.updateSettings({ volume: b.value }),
+  settings: async (ch, b) => {
+    const rewardChanged = REWARD_FIELDS.some((key) => key in b && String(b[key]).trim() !== String(ch.settings[key]));
+    ch.updateSettings(b);
+    if (rewardChanged) await ch.applyRewardSettings();
   },
-  '/auth/callback': async (req, res, url) => {
-    const params = url.searchParams;
-    if (params.get('error')) throw new Error(`Вход отменён: ${params.get('error_description') || params.get('error')}`);
-    const user = await auth.handleCallback({ code: params.get('code'), state: params.get('state') });
-    log.info(`Вход выполнен: ${user.login}`);
-    twitch.start();
-    res.writeHead(302, { Location: '/' }).end();
+  'requests-open': (ch, b) => ch.setRequestsOpen(Boolean(b.open)),
+  reconnect: (ch) => ch.start(),
+  'player-key': (ch) => {
+    ch.regeneratePlayerKey();
+    dropPlayers(ch);
+  },
+  logout: (ch, b, req, res) => {
+    sessions.destroy(cookies(req).sid);
+    setSessionCookie(res, '', 0);
+  },
+  disconnect: (ch, b, req, res) => {
+    ch.disconnect();
+    sessions.destroyForChannel(ch.id);
+    setSessionCookie(res, '', 0);
   },
 };
 
-const actions = {
-  'player/progress': (b) => queue.setProgress(b.trackId, Number(b.position), Number(b.duration)),
-  'player/ended': (b) => queue.ended(b.trackId),
-  'player/error': (b) => queue.failed(b.trackId, b.code),
-  pause: () => queue.setPaused(true),
-  resume: () => queue.setPaused(false),
-  skip: () => queue.skip(),
-  remove: (b) => queue.remove(b.id),
-  move: (b) => queue.move(b.id, Math.sign(Number(b.delta))),
-  add: (b) => requests.addManual(String(b.input ?? '')),
-  'test-request': (b) => requests.testRedemption(b),
-  volume: (b) => {
-    updateSettings({ volume: b.value });
-    pushState();
-  },
-  settings: async (b) => {
-    const rewardChanged = REWARD_FIELDS.some((key) => key in b && String(b[key]).trim() !== String(settings[key]));
-    updateSettings(b);
-    pushState();
-    if (rewardChanged) await twitch.applyRewardSettings();
-  },
-  'requests-open': (b) => twitch.setRequestsOpen(Boolean(b.open)),
-  reconnect: () => twitch.start(),
-  logout: () => twitch.logout(),
+const playerActions = {
+  progress: (ch, b) => ch.queue.setProgress(b.trackId, Number(b.position), Number(b.duration)),
+  ended: (ch, b) => ch.queue.ended(b.trackId),
+  error: (ch, b) => ch.queue.failed(b.trackId, b.code),
 };
 
 async function readJson(req) {
@@ -137,28 +186,90 @@ async function readJson(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  try {
-    if (req.method === 'GET' && pages[url.pathname]) return await pages[url.pathname](req, res, url);
-    if (req.method === 'GET' && /^\/guide\/[\w-]+\.png$/.test(url.pathname)) return sendImage(res, url.pathname);
+async function handleGet(req, res, url) {
+  const p = url.pathname;
+  if (p === '/') return sendPage(res, sessionChannel(req) ? 'dashboard.html' : 'index.html');
+  if (p === '/guide') return sendPage(res, 'guide.html');
+  if (/^\/guide\/[\w-]+\.png$/.test(p)) return sendImage(res, p);
+  if (p === '/auth/login') return login(req, res);
+  if (p === '/auth/callback') return callback(req, res, url);
+  if (p === '/api/events') {
+    const channel = sessionChannel(req);
+    if (!channel) return json(res, 401, { error: 'Нужно войти' });
+    return openStream(req, res, channel, 'dashboard');
+  }
 
-    const action = req.method === 'POST' && url.pathname.startsWith('/api/') && actions[url.pathname.slice(5)];
-    if (!action) return res.writeHead(404).end('Not found');
-    // Только JSON: обычная HTML-форма с чужого сайта не сможет дёрнуть управление
-    if (!req.headers['content-type']?.startsWith('application/json')) throw new Error('Ожидается JSON');
-    const result = await action(await readJson(req));
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(result ?? { ok: true }));
+  let m = p.match(/^\/player\/([\da-f]{32})$/);
+  if (m) {
+    if (!channels.byPlayerKey(m[1])) return sendMessagePage(res, 404, 'Ссылка на плеер устарела. Скопируйте новую в панели управления.');
+    return sendPage(res, 'player.html');
+  }
+  m = p.match(/^\/api\/player\/([\da-f]{32})\/events$/);
+  if (m) {
+    const channel = channels.byPlayerKey(m[1]);
+    if (!channel) return json(res, 404, { error: 'Ссылка на плеер устарела' });
+    return openStream(req, res, channel, 'player', url.searchParams.get('kind') === 'video' ? 'video' : 'audio');
+  }
+  m = p.match(/^\/media\/([\da-f]{32})\/([\w-]{11})\/(audio|video)$/);
+  if (m) {
+    const channel = channels.byPlayerKey(m[1]);
+    // Отдаём только треки из очереди этого канала — иначе сервер стал бы открытой качалкой YouTube
+    if (!channel || !channel.queue.hasVideo(m[2])) return res.writeHead(404).end('Not found');
+    try {
+      return media.serveFile(req, res, await media.ensure(m[2], m[3]));
+    } catch (err) {
+      return res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }).end(err.message);
+    }
+  }
+  m = p.match(/^\/thumb\/([\w-]{11})$/);
+  if (m && channels.anyHasVideo(m[1])) {
+    try {
+      return media.serveFile(req, res, await media.thumbnail(m[1]));
+    } catch {
+      return res.writeHead(404).end('Not found');
+    }
+  }
+  res.writeHead(404).end('Not found');
+}
+
+async function handlePost(req, res, url) {
+  // Только JSON и только со своего сайта: чужая страница не сможет управлять очередью
+  if (!req.headers['content-type']?.startsWith('application/json')) throw new Error('Ожидается JSON');
+  if (req.headers.origin && req.headers.origin !== PUBLIC_ORIGIN) return json(res, 403, { error: 'Чужой источник запроса' });
+
+  const playerMatch = url.pathname.match(/^\/api\/player\/([\da-f]{32})\/(\w+)$/);
+  if (playerMatch) {
+    const channel = channels.byPlayerKey(playerMatch[1]);
+    const action = playerActions[playerMatch[2]];
+    if (!channel || !action) return json(res, 404, { error: 'Not found' });
+    action(channel, await readJson(req));
+    return json(res, 200, { ok: true });
+  }
+
+  const action = url.pathname.startsWith('/api/') && actions[url.pathname.slice(5)];
+  if (!action) return json(res, 404, { error: 'Not found' });
+  const channel = sessionChannel(req);
+  if (!channel) return json(res, 401, { error: 'Сессия истекла — обновите страницу и войдите заново' });
+  const result = await action(channel, await readJson(req), req, res);
+  json(res, 200, result ?? { ok: true });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, PUBLIC_ORIGIN);
+  try {
+    if (req.method === 'GET' || req.method === 'HEAD') return await handleGet(req, res, url);
+    if (req.method === 'POST') return await handlePost(req, res, url);
+    res.writeHead(405).end();
   } catch (err) {
-    if (res.headersSent) return;
+    if (res.headersSent) return res.end();
     if (req.method === 'GET') return sendMessagePage(res, 400, err.message);
-    res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }));
+    json(res, 400, { error: err.message });
   }
 });
 
-server.listen(env.port, '127.0.0.1', () => {
-  console.log(`\nПанель управления:  http://localhost:${env.port}`);
-  console.log(`Плеер для OBS:      http://localhost:${env.port}/player\n`);
-  if (!env.clientId || !env.clientSecret) log.warn('Не заполнен .env — см. README');
-  twitch.start();
+server.listen(env.port, env.host, () => {
+  console.log(`Сервис запущен: ${env.publicUrl} (слушает ${env.host}:${env.port})`);
+  if (!env.clientId || !env.clientSecret) console.warn('Не заполнены TWITCH_CLIENT_ID и TWITCH_CLIENT_SECRET — вход через Twitch не заработает');
+  if (!env.allowedChannels.length) console.warn('ALLOWED_CHANNELS пуст — подключиться может любой канал Twitch');
+  channels.loadAll();
 });

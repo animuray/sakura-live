@@ -1,17 +1,18 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { settings } from './config.js';
 import { load, save } from './store.js';
 
-// Очередь — единственный источник правды. Плеер в OBS только отражает её состояние.
-// Событие 'finished' (track, outcome) сообщает, чем закончился трек:
+// Очередь канала — единственный источник правды. Плеер в OBS только отражает её состояние.
+// Событие 'finished' (track, outcome, detail) сообщает, чем закончился трек:
 // played | skipped | removed | failed | external (статус заказа сменили в Twitch)
-class Queue extends EventEmitter {
+export class Queue extends EventEmitter {
   #savedAt = 0;
 
-  constructor() {
+  constructor(storeKey, getSettings) {
     super();
-    const saved = load('queue', {});
+    this.storeKey = storeKey;
+    this.getSettings = getSettings;
+    const saved = load(storeKey, {});
     this.current = saved.current ?? null;
     this.items = saved.items ?? [];
     this.paused = saved.paused ?? false;
@@ -24,7 +25,7 @@ class Queue extends EventEmitter {
 
   #save() {
     this.#savedAt = Date.now();
-    save('queue', this.snapshot());
+    save(this.storeKey, this.snapshot());
   }
 
   #changed() {
@@ -32,20 +33,24 @@ class Queue extends EventEmitter {
     this.emit('change');
   }
 
-  #all() {
+  all() {
     return this.current ? [this.current, ...this.items] : this.items;
   }
 
+  has(trackId) {
+    return this.all().some((t) => t.id === trackId);
+  }
+
   hasRedemption(redemptionId) {
-    return this.#all().some((t) => t.redemptionId === redemptionId);
+    return this.all().some((t) => t.redemptionId === redemptionId);
   }
 
   hasVideo(videoId) {
-    return this.#all().some((t) => t.videoId === videoId);
+    return this.all().some((t) => t.videoId === videoId);
   }
 
   countByUser(userId) {
-    return this.#all().filter((t) => t.requester?.id === userId).length;
+    return this.all().filter((t) => t.requester?.id === userId).length;
   }
 
   // Возвращает 0, если трек сразу заиграл, иначе номер в очереди
@@ -79,21 +84,21 @@ class Queue extends EventEmitter {
     if (this.current?.id === trackId) this.#finishCurrent('played');
   }
 
-  failed(trackId, code) {
-    if (this.current?.id === trackId) this.#finishCurrent('failed', code);
+  failed(trackId, detail) {
+    if (this.current?.id === trackId) this.#finishCurrent('failed', detail);
   }
 
-  remove(trackId, outcome = 'removed') {
-    if (this.current?.id === trackId) return this.#finishCurrent(outcome);
+  remove(trackId, outcome = 'removed', detail) {
+    if (this.current?.id === trackId) return this.#finishCurrent(outcome, detail);
     const index = this.items.findIndex((t) => t.id === trackId);
     if (index === -1) return;
     const [track] = this.items.splice(index, 1);
-    this.emit('finished', track, outcome);
+    this.emit('finished', track, outcome, detail);
     this.#changed();
   }
 
   removeByRedemption(redemptionId) {
-    const track = this.#all().find((t) => t.redemptionId === redemptionId);
+    const track = this.all().find((t) => t.redemptionId === redemptionId);
     if (track) this.remove(track.id, 'external');
   }
 
@@ -121,12 +126,11 @@ class Queue extends EventEmitter {
     }
     this.emit('progress', { trackId, position, duration: track.durationSec });
     // Страховка для роликов, длительность которых не удалось узнать заранее
-    if (track.redemptionId && settings.maxDurationSec && position >= settings.maxDurationSec) {
+    const { maxDurationSec } = this.getSettings();
+    if (track.redemptionId && maxDurationSec && position >= maxDurationSec) {
       this.#finishCurrent('played');
     } else if (Date.now() - this.#savedAt > 10_000) {
       this.#save();
     }
   }
 }
-
-export const queue = new Queue();

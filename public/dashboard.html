@@ -53,6 +53,8 @@
   button.primary:hover, .btn.primary:hover { background: var(--accent-hover); }
   button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
   button.icon { padding: 4px 9px; }
+  button.link { background: none; border: none; padding: 0; color: var(--accent-soft, #bf94ff); text-decoration: underline; }
+  button.link.danger-link { color: #ff6b6b; }
 
   input[type=text], input[type=number] {
     font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
@@ -171,6 +173,8 @@
       <label class="check"><input type="checkbox" id="s-refund"> Возвращать баллы, если я пропустил трек</label>
       <label class="check"><input type="checkbox" id="s-chat"> Отвечать зрителям в чате</label>
       <div><button class="primary">Сохранить</button></div>
+      <p class="muted" style="margin:8px 0 0">Больше не пользуетесь сервисом?
+        <button class="link danger-link" id="disconnect" type="button">Отключить канал</button></p>
     </form>
 
     <div class="panel">
@@ -185,10 +189,12 @@
       </div>
       <ol class="steps">
         <li>Источник «Браузер» с одним из адресов. Используйте один источник, иначе звук задвоится.</li>
-        <li>В свойствах источника включите «Управлять аудио через OBS».</li>
-        <li>В микшере нажмите ⋮ у источника → «Расширенные свойства аудио»: у плеера снимите дорожку VOD.</li>
-        <li>Без плашки: <code>/player?widget=0</code> или <code>/player?video=1&amp;widget=0</code>.</li>
+        <li>В свойствах источника включите «Управление аудио через OBS».</li>
+        <li>В «Расширенных свойствах звука» у плеера снимите дорожку VOD.</li>
+        <li>Без плашки: добавьте в конец адреса <code>?widget=0</code> (для видео — <code>&amp;widget=0</code>).</li>
       </ol>
+      <p class="muted" style="margin:10px 0 0">Ссылка секретная: по ней можно управлять плеером. Не показывайте её на стриме.
+        Если она утекла — <button class="link" id="player-key" type="button">смените ссылку</button>.</p>
       <p style="margin:10px 0 0"><a href="/guide" target="_blank">Подробная инструкция с картинками →</a></p>
     </div>
 
@@ -279,27 +285,26 @@
   };
 
   function renderAccount() {
-    const { twitch } = state;
-    if (!twitch.configured) return $('account').innerHTML = '<span class="dot bad"></span> .env не заполнен';
-    if (!twitch.user) return $('account').innerHTML = '<a class="btn primary" href="/auth/login">Войти через Twitch</a>';
-    const [cls, text] = EVENTSUB[twitch.eventsub] ?? ['warn', twitch.eventsub];
-    $('account').innerHTML = `<span class="dot ${cls}"></span> ${esc(twitch.user.login)} · ${text} <button id="logout">Выйти</button>`;
+    const { twitch, channel } = state;
+    const [cls, text] = twitch.connected ? EVENTSUB[twitch.eventsub] ?? ['warn', twitch.eventsub] : ['bad', 'не подключён к Twitch'];
+    $('account').innerHTML = `<span class="dot ${cls}"></span> ${esc(channel.login)} · ${text} <button id="logout">Выйти</button>`;
     $('logout').onclick = async () => {
-      if (await confirmModal('Выйти из Twitch? Новые заказы перестанут приниматься.', 'Выйти')) call('logout');
+      if (!await confirmModal('Выйти из панели? Заказы продолжат приниматься, музыка — играть.', 'Выйти')) return;
+      await call('logout');
+      location.href = '/';
     };
   }
 
   function renderBanners() {
     const { twitch, players } = state;
     const items = [];
-    if (!connected) items.push(['bad', 'Нет связи с программой — она закрыта или перезапускается.']);
-    if (!twitch.configured) {
-      items.push(['bad', 'Заполните <code>TWITCH_CLIENT_ID</code> и <code>TWITCH_CLIENT_SECRET</code> в файле <code>.env</code> и перезапустите программу (см. README).']);
-    } else if (!twitch.user) {
-      items.push(['warn', 'Войдите через Twitch, чтобы принимать заказы за баллы.']);
+    if (!connected) items.push(['bad', 'Нет связи с сервером — проверьте интернет, страница переподключится сама.']);
+    if (!twitch.connected) {
+      items.push(['bad', 'Канал не подключён к Twitch — заказы не принимаются. <a class="btn primary" href="/auth/login">Войти через Twitch</a>']);
+    } else if (twitch.error) {
+      items.push(['bad', `${esc(twitch.error)} <button data-action="reconnect">Повторить</button>`]);
     }
-    if (twitch.error) items.push(['bad', `${esc(twitch.error)} <button data-action="reconnect">Повторить</button>`]);
-    if (players === 0) items.push(['warn', `Плеер не подключён — музыка не играет. Добавьте в OBS источник «Браузер» с адресом <code>${esc(state.playerUrl)}</code> — <a href="/guide#source" target="_blank">как это сделать</a>.`]);
+    if (players === 0) items.push(['warn', 'Плеер не подключён — музыка не играет. Добавьте в OBS источник «Браузер» со ссылкой из блока «Подключение к OBS» — <a href="/guide#source" target="_blank">как это сделать</a>.']);
     if (players > 1) items.push(['warn', `Плеер открыт в ${players} местах — музыка будет звучать несколько раз. Оставьте его только в OBS.`]);
     $('banners').innerHTML = items.map(([cls, html]) => `<div class="banner ${cls}"><span>${html}</span></div>`).join('');
   }
@@ -314,7 +319,7 @@
       $('now').innerHTML = '<div class="muted">Ничего не играет. Очередь пуста.</div>';
     } else {
       $('now').innerHTML = `
-        <img src="https://i.ytimg.com/vi/${encodeURIComponent(current.videoId)}/mqdefault.jpg" alt="">
+        <img src="/thumb/${encodeURIComponent(current.videoId)}" alt="" onerror="this.style.visibility='hidden'">
         <div>
           <div class="now-title"><a href="${ytUrl(current.videoId)}" target="_blank" rel="noopener">${esc(current.title)}</a></div>
           <div class="muted">${esc(current.author)} · ${requesterText(current)}</div>
@@ -468,6 +473,18 @@
       chatReplies: $('s-chat').checked,
     }).finally(fillSettings);
     toast('Настройки сохранены');
+  };
+
+  $('player-key').onclick = async () => {
+    const ok = await confirmModal('Сменить ссылку на плеер? Старая перестанет работать — новую нужно будет вставить в OBS.', 'Сменить');
+    if (ok) await call('player-key').then(() => toast('Ссылка изменена — обновите её в OBS'));
+  };
+
+  $('disconnect').onclick = async () => {
+    const ok = await confirmModal('Отключить канал от сервиса? Заказы перестанут приниматься. Очередь и настройки сохранятся — можно будет снова войти через Twitch.', 'Отключить');
+    if (!ok) return;
+    await call('disconnect');
+    location.href = '/';
   };
 
   document.querySelectorAll('[data-copy]').forEach((button) => {
