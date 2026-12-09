@@ -28,6 +28,16 @@ export function channelIdOf(sid) {
   return session.channelId;
 }
 
+export function renew(sid) {
+  const session = sid && sessions.get(hash(sid));
+  if (!session) return;
+  const expires = Date.now() + MAX_AGE_SEC * 1000;
+  // Пишем на диск не чаще раза в сутки
+  if (expires - session.expires < 24 * 3600 * 1000) return;
+  session.expires = expires;
+  persist();
+}
+
 export function destroy(sid) {
   if (sid && sessions.delete(hash(sid))) persist();
 }

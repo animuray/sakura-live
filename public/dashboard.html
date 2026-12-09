@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Заказ музыки</title>
+<meta name="theme-color" content="#0e0e10">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Музыка">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
   :root {
     --bg: #0e0e10;
@@ -210,6 +218,9 @@
   .test-reply.bad { border-left-color: var(--warn); }
   .test-reply small { display: block; color: var(--muted); margin-bottom: 2px; }
   .test-reply[hidden] { display: none; }
+  .step-num svg { width: 16px; height: 16px; fill: currentColor; }
+  .installed { margin: 0; color: var(--ok); font-weight: 600; }
+  .installed[hidden], #app-howto[hidden], .btn[hidden] { display: none; }
 
   /* ---------- окна ---------- */
   .modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 16px; z-index: 20; }
@@ -233,6 +244,7 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M18.3 5.7 16.9 4.3 12 9.2 7.1 4.3 5.7 5.7 10.6 10.6 5.7 15.5l1.4 1.4 4.9-4.9 4.9 4.9 1.4-1.4-4.9-4.9z" transform="translate(0 1.4)"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M16 1H8a3 3 0 0 0-3 3v16a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V4a3 3 0 0 0-3-3zm-2 20h-4v-1h4v1zm3-3H7V4h10v14z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9V6zm9 14H6V10h12v10zm-6-3a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></symbol>
 </svg>
 
@@ -419,6 +431,22 @@
           <button class="btn primary">Заказать</button>
         </form>
         <div class="test-reply" id="t-reply" hidden></div>
+      </div>
+
+      <div class="card" id="app-card">
+        <div class="step-head">
+          <span class="step-num"><svg class="i"><use href="#i-phone"/></svg></span>
+          <div><h2>Панель на телефоне</h2><p>Установите панель на главный экран — она будет открываться как приложение, без браузера.</p></div>
+        </div>
+        <p class="installed" id="app-installed" hidden>Панель открыта как приложение — всё уже готово.</p>
+        <div id="app-howto">
+          <p style="margin:0 0 12px">Откройте на телефоне <code id="app-url"></code> и войдите через Twitch, затем:</p>
+          <div class="row-2">
+            <div class="mode"><b>Android (Chrome)</b><p class="muted" style="margin:6px 0 0">Меню <b>⋮</b> → «Установить приложение» или «Добавить на главный экран».</p></div>
+            <div class="mode" style="margin-top:0"><b>iPhone (Safari)</b><p class="muted" style="margin:6px 0 0">Кнопка «Поделиться» → «На экран „Домой“».</p></div>
+          </div>
+          <button class="btn primary" id="install" type="button" style="margin-top:16px" hidden>Установить на это устройство</button>
+        </div>
       </div>
     </div>
   </section>
@@ -748,6 +776,27 @@
     };
   });
 
+  // ---------- установка на телефон ----------
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  $('app-installed').hidden = !standalone;
+  $('app-howto').hidden = standalone;
+  $('app-url').textContent = location.origin;
+  // Chrome и Edge сами предлагают установку — показываем свою кнопку вместо их мелкого значка
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    $('install').hidden = false;
+  });
+  $('install').onclick = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    installPrompt = null;
+    $('install').hidden = true;
+    if (outcome === 'accepted') toast('Панель установлена — ищите значок «Музыка»');
+  };
+
   // ---------- связь с сервером ----------
   const source = new EventSource('/api/events');
   source.onopen = () => { connected = true; if (state) renderBanners(); };
@@ -762,6 +811,9 @@
       renderProgress(msg.position, msg.duration);
     }
   };
+</script>
+<script>
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
 </body>
 </html>

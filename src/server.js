@@ -72,10 +72,10 @@ function sendPage(res, name) {
   fs.createReadStream(path.join(PUBLIC_DIR, name)).pipe(res);
 }
 
-function sendImage(res, pathname) {
-  const file = path.join(PUBLIC_DIR, pathname);
+function sendStatic(res, name, type) {
+  const file = path.join(PUBLIC_DIR, name);
   if (!fs.existsSync(file)) return res.writeHead(404).end('Not found');
-  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
   fs.createReadStream(file).pipe(res);
 }
 
@@ -188,9 +188,19 @@ async function readJson(req) {
 
 async function handleGet(req, res, url) {
   const p = url.pathname;
-  if (p === '/') return sendPage(res, sessionChannel(req) ? 'dashboard.html' : 'index.html');
+  if (p === '/') {
+    const sid = cookies(req).sid;
+    if (!sessionChannel(req)) return sendPage(res, 'index.html');
+    // Каждый заход продлевает вход — из приложения на телефоне не выкидывает
+    sessions.renew(sid);
+    setSessionCookie(res, sid, sessions.MAX_AGE_SEC);
+    return sendPage(res, 'dashboard.html');
+  }
   if (p === '/guide') return sendPage(res, 'guide.html');
-  if (/^\/guide\/[\w-]+\.png$/.test(p)) return sendImage(res, p);
+  if (/^\/(guide|icons)\/[\w-]+\.png$/.test(p)) return sendStatic(res, p, 'image/png');
+  if (p === '/favicon.ico') return sendStatic(res, '/icons/favicon-32.png', 'image/png');
+  if (p === '/manifest.webmanifest') return sendStatic(res, p, 'application/manifest+json');
+  if (p === '/sw.js') return sendStatic(res, p, 'text/javascript; charset=utf-8');
   if (p === '/auth/login') return login(req, res);
   if (p === '/auth/callback') return callback(req, res, url);
   if (p === '/api/events') {
