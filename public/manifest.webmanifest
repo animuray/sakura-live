@@ -1,7 +1,7 @@
 {
-  "name": "Музыка за баллы",
-  "short_name": "Музыка",
-  "description": "Заказ музыки за баллы канала Twitch: очередь, плеер и настройки",
+  "name": "Sakura Live",
+  "short_name": "Sakura Live",
+  "description": "Музыка за баллы канала и ранг Valorant на стриме",
   "lang": "ru",
   "start_url": "/",
   "scope": "/",
@@ -12,6 +12,6 @@
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

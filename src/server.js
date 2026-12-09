@@ -210,7 +210,8 @@ async function handleGet(req, res, url) {
   if (p === '/guide') return sendPage(res, 'guide.html');
   // Сайт только для своих — поисковикам тут делать нечего
   if (p === '/robots.txt') return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('User-agent: *\nDisallow: /\n');
-  if (/^\/(guide|icons|ranks)\/[\w-]+\.png$/.test(p)) return sendStatic(res, p, 'image/png');
+  if (/^\/(guide|icons|ranks|brand)\/[\w-]+\.png$/.test(p)) return sendStatic(res, p, 'image/png');
+  if (p === '/brand/logo.svg') return sendStatic(res, p, 'image/svg+xml');
   if (/^\/fonts\/[\w-]+\.woff2$/.test(p)) return sendStatic(res, p, 'font/woff2');
   if (p === '/favicon.ico') return sendStatic(res, '/icons/favicon-32.png', 'image/png');
   if (p === '/manifest.webmanifest') return sendStatic(res, p, 'application/manifest+json');

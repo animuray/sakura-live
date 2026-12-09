@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Sakura Blue Slate">
+  <defs>
+    <linearGradient id="sk-petal" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0" stop-color="#eef3f7"/>
+      <stop offset="0.38" stop-color="#c8d5df"/>
+      <stop offset="0.78" stop-color="#93a9b8"/>
+      <stop offset="1" stop-color="#627c8c"/>
+    </linearGradient>
+    <linearGradient id="sk-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0" stop-color="#b9c7d2" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#627c8c" stop-opacity="0.10"/>
+    </linearGradient>
+    <radialGradient id="sk-core" cx="42%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#ffb3ae"/>
+      <stop offset="0.55" stop-color="#e93c35"/>
+      <stop offset="1" stop-color="#c22922"/>
+    </radialGradient>
+    <filter id="sk-soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <circle cx="100" cy="100" r="88" fill="none" stroke="url(#sk-ring)" stroke-width="1.5"/>
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#b9c7d2" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="1 7" stroke-linecap="round"/>
+
+  <g filter="url(#sk-soft)">
+    <g fill="url(#sk-petal)" stroke="#e8eef3" stroke-opacity="0.5" stroke-width="1">
+      <path d="M100 98 C 84 78, 78 54, 88 38 C 93 30, 99 34, 100 44 C 101 34, 107 30, 112 38 C 122 54, 116 78, 100 98 Z"/>
+      <path d="M100 98 C 84 78, 78 54, 88 38 C 93 30, 99 34, 100 44 C 101 34, 107 30, 112 38 C 122 54, 116 78, 100 98 Z" transform="rotate(72 100 100)"/>
+      <path d="M100 98 C 84 78, 78 54, 88 38 C 93 30, 99 34, 100 44 C 101 34, 107 30, 112 38 C 122 54, 116 78, 100 98 Z" transform="rotate(144 100 100)"/>
+      <path d="M100 98 C 84 78, 78 54, 88 38 C 93 30, 99 34, 100 44 C 101 34, 107 30, 112 38 C 122 54, 116 78, 100 98 Z" transform="rotate(216 100 100)"/>
+      <path d="M100 98 C 84 78, 78 54, 88 38 C 93 30, 99 34, 100 44 C 101 34, 107 30, 112 38 C 122 54, 116 78, 100 98 Z" transform="rotate(288 100 100)"/>
+    </g>
+  </g>
+
+  <circle cx="100" cy="100" r="14" fill="url(#sk-core)"/>
+  <g fill="#ffe9e7">
+    <circle cx="100" cy="81" r="2.2"/>
+    <circle cx="118" cy="94" r="2.2"/>
+    <circle cx="111" cy="115" r="2.2"/>
+    <circle cx="89" cy="115" r="2.2"/>
+    <circle cx="82" cy="94" r="2.2"/>
+  </g>
+  <circle cx="100" cy="100" r="3.4" fill="#7e1410" opacity="0.85"/>
+</svg>

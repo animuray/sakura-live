@@ -1,8 +1,8 @@
 {
-  "name": "twitch-music-requests",
+  "name": "sakura-live",
   "version": "0.1.0",
   "private": true,
-  "description": "Заказ музыки за баллы канала Twitch с выводом в отдельную звуковую дорожку OBS",
+  "description": "Sakura Live: музыка за баллы канала Twitch и ранг Valorant на стриме",
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js"
