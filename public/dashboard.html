@@ -45,8 +45,12 @@
   /* ---------- шапка и вкладки ---------- */
   .topbar { position: sticky; top: 0; z-index: 5; background: rgba(14, 14, 16, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
   .topbar-inner { max-width: 1160px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 24px; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; }
-  .brand-logo { width: 34px; height: 34px; flex: none; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap;
+    color: var(--text); text-decoration: none; border-radius: var(--radius-sm); transition: color .2s; }
+  .brand-logo { width: 34px; height: 34px; flex: none; transition: transform .35s ease, filter .35s ease; }
+  .brand:hover { color: var(--accent-text); }
+  .brand:hover .brand-logo { transform: rotate(36deg) scale(1.08); filter: drop-shadow(0 0 8px rgba(255, 120, 140, 0.55)); }
+  .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
   .tabs { display: flex; gap: 4px; height: 100%; }
   .tabs a { display: flex; align-items: center; padding: 0 14px; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs a:hover { color: var(--text); }
@@ -267,7 +271,7 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand"><img class="brand-logo" src="/brand/logo.svg" alt="">Sakura Live</div>
+    <a class="brand" id="brand" href="#live" title="На вкладку «Эфир»"><img class="brand-logo" src="/brand/logo.svg" alt="">Sakura Live</a>
     <nav class="tabs" aria-label="Разделы">
       <a href="#live" data-tab="live">Эфир</a>
       <a href="#settings" data-tab="settings">Настройки</a>
@@ -592,6 +596,8 @@
   }
   window.addEventListener('hashchange', showTab);
   showTab();
+  // Логотип ведёт на «Эфир»; если уже там — просто наверх страницы
+  $('brand').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
   // ---------- утилиты UI ----------
   let toastTimer;
