@@ -11,7 +11,6 @@ export function authorizeUrl(state) {
     redirect_uri: env.redirectUri,
     scope: SCOPES.join(' '),
     state,
-    force_verify: 'true',
   });
   return `https://id.twitch.tv/oauth2/authorize?${params}`;
 }

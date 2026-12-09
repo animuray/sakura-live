@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { load, save } from './store.js';
 
-export const MAX_AGE_SEC = 30 * 24 * 3600;
+// Год, и каждое открытие панели продлевает срок — пока пользуетесь, заново входить не нужно
+export const MAX_AGE_SEC = 365 * 24 * 3600;
 
 // В файле храним только хэш токена: утечка data/ не даёт войти в чужую панель
 const hash = (sid) => crypto.createHash('sha256').update(sid).digest('hex');
