@@ -13,6 +13,14 @@ import { ValorantTracker } from './valorant.js';
 const REDEMPTION_ADD = 'channel.channel_points_custom_reward_redemption.add';
 const REDEMPTION_UPDATE = 'channel.channel_points_custom_reward_redemption.update';
 const STREAM_ONLINE = 'stream.online';
+const STREAM_OFFLINE = 'stream.offline';
+// Плеер подключён, но трек не играет столько времени — считаем, что он не воспроизводится
+const STALL_MS = 2 * 60_000;
+// Стрим идёт, а плеера в OBS нет столько времени — заказы не прозвучат
+const NO_PLAYER_MS = 3 * 60_000;
+// Стрим пропал из эфира: ждём столько, вдруг это обрыв и OBS сейчас переподключится
+const OFFLINE_GRACE_MS = 5 * 60_000;
+const isRequest = (track) => Boolean(track.redemptionId && !track.test);
 const PREFETCH_AHEAD = 2;
 
 const newPlayerKey = () => crypto.randomBytes(16).toString('hex');
@@ -25,6 +33,8 @@ export class Channel extends EventEmitter {
   // audio и video — плееры для стрима, monitor — плеер для наушников (в стрим не идёт)
   #players = { audio: 0, video: 0, monitor: 0 };
   #prefetching = new Set();
+  #noPlayerSince = null;
+  #offlineTimer = null;
 
   constructor(id) {
     super();
@@ -38,7 +48,7 @@ export class Channel extends EventEmitter {
     if (LEGACY_PROMPTS.includes(this.settings.rewardPrompt)) this.settings.rewardPrompt = DEFAULT_SETTINGS.rewardPrompt;
     // Раньше была одна громкость на всё — берём её как стартовую для наушников
     if (saved.monitorVolume === undefined && saved.volume !== undefined) this.settings.monitorVolume = saved.volume;
-    this.status = { eventsub: 'stopped', reward: null, error: null };
+    this.status = { eventsub: 'stopped', reward: null, error: null, live: null };
 
     this.log = new ChannelLog(() => this.login);
     this.queue = new Queue(`${this.base}/queue`, () => this.settings);
@@ -54,6 +64,7 @@ export class Channel extends EventEmitter {
     });
     this.queue.on('progress', (progress) => this.emit('progress', progress));
     this.#wireEventSub();
+    setInterval(() => this.#watchdog(), 15_000);
   }
 
   get login() {
@@ -123,6 +134,7 @@ export class Channel extends EventEmitter {
 
   playerConnected(kind) {
     this.#players[kind]++;
+    if (kind !== 'monitor') this.queue.touchProgress();
     this.log.info({ video: 'Плеер (видео) подключился', monitor: 'Плеер для наушников подключился' }[kind] ?? 'Плеер подключился');
     this.#prefetch();
   }
@@ -151,6 +163,42 @@ export class Channel extends EventEmitter {
           .finally(() => this.#prefetching.delete(key));
       }
     }
+  }
+
+  // Страховка: заказ, который так и не прозвучит, снимаем с возвратом баллов, а не держим вечно
+  #watchdog() {
+    const { current, paused } = this.queue;
+    const streamPlayers = this.#players.audio + this.#players.video;
+    if (streamPlayers > 0 || !this.status.live) this.#noPlayerSince = null;
+    if (!current || paused) return;
+
+    if (streamPlayers > 0) {
+      // Трек ещё скачивается — у загрузки свой предел времени
+      if (media.isDownloading(current.videoId)) return this.queue.touchProgress();
+      if (Date.now() - this.queue.progressAt > STALL_MS) {
+        this.log.error(`Плеер на стриме не играет «${current.title}» больше 2 минут — снимаю трек`);
+        this.queue.failed(current.id, 'stalled');
+      }
+      return;
+    }
+    if (!this.status.live || !this.queue.all().some(isRequest)) return;
+    this.#noPlayerSince ??= Date.now();
+    if (Date.now() - this.#noPlayerSince < NO_PLAYER_MS) return;
+    const count = this.queue.removeWhere(isRequest, 'failed', 'no-player');
+    this.log.error(`Стрим идёт, а плеер в OBS не подключён больше 3 минут — заказы сняты с возвратом баллов: ${count}`);
+    this.#noPlayerSince = null;
+  }
+
+  #setLive(live) {
+    clearTimeout(this.#offlineTimer);
+    if (live === this.status.live) return;
+    this.#setStatus({ live });
+    if (live !== false) return;
+    // Неигравшие заказы возвращаем, только если стрим не вернулся за несколько минут
+    this.#offlineTimer = setTimeout(() => {
+      const count = this.queue.removeWhere(isRequest, 'unplayed');
+      if (count) this.log.info(`Стрим закончился — неигравшие заказы сняты с возвратом баллов: ${count}`);
+    }, OFFLINE_GRACE_MS);
   }
 
   // ---------- Twitch ----------
@@ -204,8 +252,14 @@ export class Channel extends EventEmitter {
     this.eventsub.on('revoked', (sub) => this.log.warn(`Twitch отозвал подписку ${sub.type}: ${sub.status}`));
     this.eventsub.on('notification', (type, event) => {
       if (type === STREAM_ONLINE) {
+        this.log.info('Стрим начался');
+        this.#setLive(true);
         if (this.valorant.config.enabled) this.valorant.resetSession('Стрим начался — новая сессия Valorant');
         return;
+      }
+      if (type === STREAM_OFFLINE) {
+        this.log.info('Стрим закончился');
+        return this.#setLive(false);
       }
       if (event.reward?.id !== this.status.reward?.id) return;
       if (type === REDEMPTION_ADD) this.requests.handle(event);
@@ -220,6 +274,7 @@ export class Channel extends EventEmitter {
     await this.api.subscribe(REDEMPTION_UPDATE, condition, sessionId);
     // Начало стрима — новая сессия для счётчика Valorant (разрешений не требует)
     await this.api.subscribe(STREAM_ONLINE, condition, sessionId);
+    await this.api.subscribe(STREAM_OFFLINE, condition, sessionId);
   }
 
   // Twitch разрешает менять статус заказов только у наград, созданных этим же приложением,
@@ -277,6 +332,11 @@ export class Channel extends EventEmitter {
       return;
     }
     this.eventsub.start();
+    // Сервер мог запуститься посреди стрима — узнаём, идёт ли он. Без потери заказов: только статус
+    this.api.isLive().then((live) => {
+      clearTimeout(this.#offlineTimer);
+      this.#setStatus({ live });
+    }).catch((err) => this.log.warn(`Не удалось узнать, идёт ли стрим: ${err.message}`));
     try {
       await this.#catchUp();
     } catch (err) {

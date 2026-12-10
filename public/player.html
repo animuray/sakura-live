@@ -114,6 +114,8 @@
     }
     if (paused && !media.paused) media.pause();
     if (!paused && media.paused && !media.ended) play();
+    // Трек доиграл, пока не было связи, — сервер об этом не узнал, сообщаем ещё раз
+    if (media.ended) post('ended', { trackId: loadedId });
   }
 
   media.addEventListener('playing', () => { loading = false; render(); });
@@ -147,9 +149,26 @@
     post('progress', { trackId: loadedId, position, duration: Number.isFinite(duration) ? duration : 0 });
   }, 1000);
 
-  const source = new EventSource(`/api/player/${key}/events?kind=${monitor ? 'monitor' : kind}`);
-  source.onopen = () => { loadedId = null; }; // после переподключения заново синхронизируемся с сервером
-  source.onmessage = (e) => {
+  // Своё переподключение: пока сервер перезапускается, браузер получает ошибку 502,
+  // и стандартный EventSource после неё не переподключается — плеер в OBS молчал бы до ручного обновления
+  let source = null;
+  let lastMessageAt = 0;
+  function connect() {
+    source?.close();
+    lastMessageAt = Date.now();
+    source = new EventSource(`/api/player/${key}/events?kind=${monitor ? 'monitor' : kind}`);
+    source.onopen = () => {
+      if (media.error) loadedId = null; // трек упал, пока не было связи, — загрузим заново
+    };
+    source.onmessage = onMessage;
+  }
+  // Сервер присылает ping каждые 20 с: тишина дольше 45 с — соединение мёртвое
+  setInterval(() => {
+    if (source.readyState === EventSource.CLOSED || Date.now() - lastMessageAt > 45_000) connect();
+  }, 5000);
+
+  function onMessage(e) {
+    lastMessageAt = Date.now();
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') {
       state = msg.state;
@@ -158,7 +177,8 @@
       // Разошлись больше чем на полторы секунды — догоняем плеер стрима
       if (Math.abs(media.currentTime - msg.position) > 1.5) media.currentTime = msg.position;
     }
-  };
+  }
+  connect();
 </script>
 </body>
 </html>

@@ -4,9 +4,11 @@ import { load, save } from './store.js';
 
 // Очередь канала — единственный источник правды. Плеер в OBS только отражает её состояние.
 // Событие 'finished' (track, outcome, detail) сообщает, чем закончился трек:
-// played | skipped | removed | failed | external (статус заказа сменили в Twitch)
+// played | skipped | removed | failed | unplayed (стрим закончился) | external (статус заказа сменили в Twitch)
 export class Queue extends EventEmitter {
   #savedAt = 0;
+  // Когда плеер последний раз сообщал позицию — по нему сервер замечает, что трек не играет
+  progressAt = Date.now();
 
   constructor(storeKey, getSettings) {
     super();
@@ -65,6 +67,7 @@ export class Queue extends EventEmitter {
   #startNext() {
     this.current = this.items.shift() ?? null;
     this.position = 0;
+    this.progressAt = Date.now();
     this.#changed();
   }
 
@@ -97,6 +100,24 @@ export class Queue extends EventEmitter {
     this.#changed();
   }
 
+  // Убирает все треки, подходящие под условие (текущий тоже), и сообщает о каждом
+  removeWhere(predicate, outcome, detail) {
+    const removed = this.items.filter(predicate);
+    if (!removed.length && !(this.current && predicate(this.current))) return 0;
+    this.items = this.items.filter((t) => !predicate(t));
+    for (const track of removed) this.emit('finished', track, outcome, detail);
+    if (this.current && predicate(this.current)) {
+      this.#finishCurrent(outcome, detail);
+      return removed.length + 1;
+    }
+    this.#changed();
+    return removed.length;
+  }
+
+  touchProgress() {
+    this.progressAt = Date.now();
+  }
+
   removeByRedemption(redemptionId) {
     const track = this.all().find((t) => t.redemptionId === redemptionId);
     if (track) this.remove(track.id, 'external');
@@ -113,6 +134,7 @@ export class Queue extends EventEmitter {
 
   setPaused(paused) {
     this.paused = paused;
+    this.progressAt = Date.now();
     this.#changed();
   }
 
@@ -120,6 +142,7 @@ export class Queue extends EventEmitter {
     const track = this.current;
     if (track?.id !== trackId || !Number.isFinite(position)) return;
     this.position = position;
+    this.progressAt = Date.now();
     if (!track.durationSec && duration > 0) {
       track.durationSec = Math.round(duration);
       this.#changed();

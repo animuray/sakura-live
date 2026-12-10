@@ -63,7 +63,8 @@ function dropPlayers(channel) {
 }
 
 setInterval(() => {
-  for (const c of clients) c.res.write(': ping\n\n');
+  // Обычным сообщением, а не комментарием: по нему страницы понимают, что соединение живое
+  for (const c of clients) send(c, { type: 'ping' });
 }, 20_000);
 
 // ---------- ответы ----------

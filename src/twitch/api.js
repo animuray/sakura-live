@@ -100,6 +100,12 @@ export class TwitchApi {
     });
   }
 
+  // true — канал сейчас в эфире
+  async isLive() {
+    const { data } = await this.#helix('GET', '/streams', { query: { user_id: this.#me() } });
+    return data.length > 0;
+  }
+
   async sendChat(message) {
     const me = this.#me();
     return this.#helix('POST', '/chat/messages', {

@@ -979,10 +979,41 @@
   };
 
   // ---------- связь с сервером ----------
-  const source = new EventSource('/api/events');
-  source.onopen = () => { connected = true; if (state) renderBanners(); };
-  source.onerror = () => { connected = false; if (state) renderBanners(); };
-  source.onmessage = (e) => {
+  // Своё переподключение: после перезапуска сервера (ошибка 502) или когда телефон «усыпил» приложение,
+  // стандартный EventSource может больше не переподключиться и висеть с «Нет связи»
+  let source = null;
+  let lastMessageAt = 0;
+  let lostAt = null;
+
+  function connect() {
+    source?.close();
+    lastMessageAt = Date.now();
+    source = new EventSource('/api/events');
+    source.onopen = () => { lostAt = null; checkConnection(); };
+    source.onerror = () => { lostAt ??= Date.now(); };
+    source.onmessage = onMessage;
+  }
+
+  function checkConnection() {
+    // Сервер присылает ping каждые 20 с: тишина дольше 45 с — соединение мёртвое
+    if (source.readyState === EventSource.CLOSED || Date.now() - lastMessageAt > 45_000) {
+      lostAt ??= Date.now();
+      connect();
+    }
+    // Короткий обрыв не показываем: плашка появляется, если связи нет дольше 5 секунд
+    const now = lostAt === null || Date.now() - lostAt < 5000;
+    if (now !== connected) {
+      connected = now;
+      if (state) renderBanners();
+    }
+  }
+  setInterval(checkConnection, 2000);
+  // Вернулись в приложение на телефоне — проверяем связь сразу, не дожидаясь таймера
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkConnection(); });
+  window.addEventListener('online', checkConnection);
+
+  function onMessage(e) {
+    lastMessageAt = Date.now();
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') {
       state = msg.state;
@@ -991,7 +1022,9 @@
       state.queue.position = msg.position;
       renderProgress(msg.position, msg.duration);
     }
-  };
+  }
+  connected = true;
+  connect();
 </script>
 <script>
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

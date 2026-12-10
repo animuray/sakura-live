@@ -7,6 +7,8 @@ const PLAYER_ERRORS = {
   2: 'ошибка сети при загрузке трека',
   3: 'файл трека повреждён',
   4: 'сервер не смог отдать трек',
+  stalled: 'плеер на стриме так и не начал его играть',
+  'no-player': 'плеер на стриме не подключён',
 };
 
 export const formatDuration = (sec) => {
@@ -139,11 +141,12 @@ export class RequestProcessor {
     }
     if (!track.redemptionId || track.test || outcome === 'external') return;
 
-    const refund = outcome === 'removed' || outcome === 'failed' ||
+    const refund = outcome === 'removed' || outcome === 'failed' || outcome === 'unplayed' ||
       (outcome === 'skipped' && this.channel.settings.refundOnSkip);
     this.#setStatus(track, refund ? 'CANCELED' : 'FULFILLED');
     const name = track.requester.name;
     if (outcome === 'failed') this.#chat(`@${name} «${track.title}» не удалось воспроизвести на стриме. Баллы возвращены`);
+    if (outcome === 'unplayed') this.#chat(`@${name} стрим закончился, «${track.title}» не успел прозвучать. Баллы возвращены`);
     if (outcome === 'removed') this.#chat(`@${name} «${track.title}» убран из очереди. Баллы возвращены`);
   }
 }

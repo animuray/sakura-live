@@ -57,6 +57,8 @@ function cachedFile(key) {
   return null;
 }
 
+export const isDownloading = (videoId) => [...pending.keys()].some((key) => key.startsWith(`${videoId}.`));
+
 export function ensure(videoId, kind) {
   if (!isValid(videoId, kind)) return Promise.reject(new Error('неверный запрос'));
   const key = `${videoId}.${kind}`;
